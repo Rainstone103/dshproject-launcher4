@@ -1,0 +1,23 @@
+{
+  "schema": 1,
+  "id": "example-plugin",
+  "name": "示例插件",
+  "version": "1.0.0",
+  "description": "演示 Launcher4 插件：面板可以读取已安装应用、打开应用并保存数据；桌面小组件显示时间。",
+  "kind": "plugin",
+  "entry": "index.html",
+  "panel": { "title": "示例插件" },
+  "permissions": ["apps", "open", "storage", "ui"],
+  "contributes": {
+    "widgets": [
+      {
+        "id": "clock",
+        "name": "示例时钟",
+        "entry": "clock.html",
+        "widthDp": 220,
+        "heightDp": 118,
+        "permissions": ["ui"]
+      }
+    ]
+  }
+}

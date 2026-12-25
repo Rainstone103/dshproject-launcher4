@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Launcher4</string>
+    <string name="settings_title">Launcher4 设置</string>
+    <string name="system_settings_entry_label">设置</string>
+</resources>

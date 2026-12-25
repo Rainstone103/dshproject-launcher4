@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<style>
+  :root { color-scheme: dark; }
+  html,body { margin:0; background:#101014; color:#e8e2e8; font-family:system-ui,-apple-system,"Noto Sans SC",sans-serif; }
+  .wrap { padding:24px 20px 40px; }
+  h1 { font-size:26px; margin:8px 0 4px; font-weight:650; }
+  p { color:#b9b3bc; line-height:1.55; }
+  .card { background:#1e1d22; border-radius:24px; padding:18px; margin:16px 0; }
+  .num { font-size:44px; font-weight:700; color:#8ab4f8; line-height:1; }
+  .label { color:#b9b3bc; margin-top:6px; }
+  input { box-sizing:border-box; width:100%; border:0; border-radius:16px; padding:13px 14px; background:#2a2930; color:#fff; font-size:15px; outline:none; }
+  button { border:0; border-radius:999px; padding:12px 20px; background:#8ab4f8; color:#06213d; font-size:15px; font-weight:650; margin-top:12px; }
+  button.secondary { background:#2a2930; color:#e8e2e8; }
+  .row { display:flex; gap:10px; flex-wrap:wrap; }
+  .hint { font-size:12px; color:#8f8993; margin-top:10px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>示例插件</h1>
+  <p>这个面板通过 LauncherHost 读取已安装应用并保存一条备注。插件目录在 Android/data/com.dsh.launcher4/files/plugins/。</p>
+  <div class="card">
+    <div class="num" id="count">--</div>
+    <div class="label">个可启动应用</div>
+    <div class="row">
+      <button id="open">打开第一个应用</button>
+      <button class="secondary" id="toast">试试 Toast</button>
+    </div>
+  </div>
+  <div class="card">
+    <p style="margin-top:0">备注（保存到插件数据，可在桌面时钟小组件看到吗？）</p>
+    <input id="note" placeholder="写点什么…">
+    <div class="row">
+      <button id="save">保存</button>
+      <button class="secondary" id="clear">清空</button>
+    </div>
+    <div class="hint" id="state"></div>
+  </div>
+  <div class="hint">API：getApps(), openApp(component), storageGet(key), storageSet(key, value), toast(msg), close()</div>
+</div>
+<script>
+const host = window.LauncherHost;
+let apps = [];
+try { apps = JSON.parse(host.getApps() || '[]'); } catch (e) {}
+document.getElementById('count').textContent = String(apps.length);
+document.getElementById('open').onclick = () => {
+  if (!apps.length) return host.toast('没有可启动的应用');
+  host.openApp(apps[0].component);
+};
+document.getElementById('toast').onclick = () => host.toast('LauncherHost.toast 正常工作');
+const note = document.getElementById('note');
+const state = document.getElementById('state');
+note.value = host.storageGet('note') || '';
+document.getElementById('save').onclick = () => {
+  host.storageSet('note', note.value);
+  state.textContent = '已保存：' + new Date().toLocaleTimeString();
+};
+document.getElementById('clear').onclick = () => {
+  note.value = '';
+  host.storageSet('note', '');
+  state.textContent = '已清空';
+};
+</script>
+</body>
+</html>

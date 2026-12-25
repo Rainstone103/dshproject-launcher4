@@ -1,0 +1,17 @@
+# Build output and local release artifacts
+android/build/
+dist/
+*.apk
+*.idsig
+
+# Signing keys and local secrets (never publish private keys)
+android/tools/*.keystore
+android/tools/*.jks
+*.key
+
+# Local diagnostic images
+home_crop.jpg
+row2_zoom.png
+
+# Legacy duplicate outside android/src; build.sh compiles android/src only.
+android/FileIconView.java
