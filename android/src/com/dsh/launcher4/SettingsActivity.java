@@ -218,6 +218,16 @@ public class SettingsActivity extends BaseActivity {
         addButton(desktop, "自制小组件工坊", v -> startActivity(new Intent(this, WidgetWorkshopActivity.class)));
         content.addView(desktop);
 
+        // Built-in media players (internal, not entries in the app drawer)
+        content.addView(sectionLabel("内置媒体"));
+        LinearLayout media = card();
+        media.addView(text("内置轻量音乐/视频播放器，使用系统 MediaPlayer/VideoView；"
+                + "首次打开音乐/视频列表时需要授予读取媒体权限。也可在桌面文件快捷方式的"
+                + "“打开方式”中选择内置播放器。", 12, palette.onSurfaceVariant));
+        addButton(media, "打开内置音乐播放器", v -> startActivity(new Intent(this, MusicActivity.class)));
+        addButton(media, "打开内置视频播放器", v -> startActivity(new Intent(this, VideoActivity.class)));
+        content.addView(media);
+
         // AI APIs
         content.addView(sectionLabel("AI / API"));
         LinearLayout ai = card();

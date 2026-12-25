@@ -1,8 +1,8 @@
 # Launcher4
 
 - 包名：`com.dsh.launcher4`
-- 版本：0.12.0（versionCode 15，已构建）
-- APK：`dist/Launcher4-v0.12.0.apk`；发布资产见 GitHub Releases
+- 版本：0.12.1（versionCode 16，已构建）
+- APK：`dist/Launcher4-v0.12.1.apk`；发布资产见 GitHub Releases（v0.12.0 为最近一次 Release；0.12.1 尚未单独发布）
 - 签名：作者本地 keystore（仓库不包含私钥）
 - 数据目录：`/sdcard/Android/data/com.dsh.launcher4/files/`
 - 许可证：MITNC-1.0（MIT + NO CLAUDE，12 月 19 日版本，见 `LICENSE`）
@@ -174,9 +174,10 @@ cd android && ./build.sh
 - 0.10.0：设置页重建时保留滚动位置；两个抽屉开关不再触发设置页重建；右边缘翻页停留时间改为 0.5 秒；新增“设置 → AI / API”，可配置 LLM、生图和 TTS 的厂商、Base URL、协议、API Key、模型，支持从厂商 `/models` 获取模型列表并选择；自定义可接 OpenAI 兼容 / Anthropic / Gemini。生图和 TTS 目前走 OpenAI 兼容接口。插件桥新增 `system` 权限的 `runShell/getSystemInfo` 和 `ai` 权限的 `aiStatus/aiChat/aiImage/aiTts`；异步结果通过 `window.onLauncherResult(id, resultJsonString)` 回调。
 - 0.11.0：新增“允许单应用普通文件夹（默认关）”；关闭时普通文件夹只剩 1 个应用会自动撤掉并把该应用放回文件夹原位置；文件夹内应用拖到文件夹卡片外停留 0.5 秒会自动返回桌面并把应用放到手指位置；桌面从应用返回时改用进程内保存令牌判断是否需要重载配置，避免每次返回都读取 config.json；新增 AI 生成图标包界面（从“图标包 / 主题包 → AI 生成图标包…”进入；选应用、风格，调用生图 API，可选 LLM 生成每个图标的提示词），生成结果保存为本机 `local:ai-*` 图标包；插件桥已提供 system/ai 权限与异步回调。
 - 0.12.0：设置增加“切换布局时自动修改应用位置”开关并实现网格重排；小组件普通模式长按拖动移动、长按弹出强制尺寸对话框；内置文件选择器替代系统 SAF，可浏览 Android/data；分身图标“分”标记、支持 998 等分身空间及写入；内置轻量音乐/视频播放器，视频使用系统解码器（H.264/H.265/AVI 可用性取决于设备系统解码器）；文件打开方式增加内置播放器和更多应用；包体约 264 KB。
+- 0.12.1：音乐/视频播放器不再作为独立应用出现在应用列表；入口移到 Launcher4“设置 → 内置媒体”，仍可通过文件“打开方式”调用。
 - 已知限制：插件在普通 Android launcher 上的标准 AppWidget 双模式尚未完成。
 
 ## 许可证与发布
 
 - 许可证：**MITNC-1.0（MIT + NO CLAUDE）**，见 `LICENSE`。它是 source-available 许可证，不是 OSI 认证的开源许可证；Anthropic, PBC 及其关联方不在授权范围内。许可证原文参考 https://github.com/the-shop/mitnc/blob/v1.1/versions/MITNC-1.0/LICENSE 。
-- 发布节奏：每累计 5 个小版本发布一次 GitHub Release；当前 v0.12.0 作为本次发布。
+- 发布节奏：每累计 5 个小版本发布一次 GitHub Release。v0.12.0 已发布；0.12.1 及后续小版本先提交到 `AndroidLauncher4`，累计到第 5 个小版本时再发下一个 Release。

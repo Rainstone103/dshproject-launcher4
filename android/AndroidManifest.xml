@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="com.dsh.launcher4"
-    android:versionCode="15"
-    android:versionName="0.12.0">
+    android:versionCode="16"
+    android:versionName="0.12.1">
 
     <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="35" />
 
@@ -129,28 +129,20 @@
             android:name=".AiEndpointActivity"
             android:exported="false"
             android:theme="@style/AppTheme" />
+        <!-- Internal media players: opened from Launcher4 settings or a file's
+             "open with" action, not listed in the app drawer. -->
         <activity
             android:name=".MusicActivity"
-            android:exported="true"
+            android:exported="false"
             android:label="音乐"
             android:icon="@drawable/ic_music_app"
-            android:theme="@style/AppTheme" >
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
-            </intent-filter>
-        </activity>
+            android:theme="@style/AppTheme" />
         <activity
             android:name=".VideoActivity"
-            android:exported="true"
+            android:exported="false"
             android:label="视频"
             android:icon="@drawable/ic_video_app"
-            android:theme="@style/AppTheme" >
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
-            </intent-filter>
-        </activity>
+            android:theme="@style/AppTheme" />
         <activity
             android:name=".WebUrlActivity"
             android:exported="false"
