@@ -165,42 +165,28 @@ public class PromptActivity extends BaseActivity {
         String width = widthEdit.getText().toString().trim();
         String height = heightEdit.getText().toString().trim();
         String id = "my-plugin-" + Math.abs(name.hashCode() % 100000);
-        return "你是 Android 启动器 Launcher4 的插件开发者。请为 Launcher4 写一个可直接安装的 HTML/CSS/JS "
-                + (("widget".equals(type)) ? "自制小组件" : "面板插件")
-                + "，输出所有文件的完整内容和相对路径，最后打成 ZIP（或告诉我如何在 DSH Playground 里打 ZIP）。\n\n"
-                + "用户需求：" + desc + "\n名称：" + name + "\n"
-                + ("widget".equals(type) ? "小组件建议尺寸：" + width + "dp × " + height + "dp\n" : "")
-                + "\n【Launcher4 插件格式，必须严格遵守】\n"
-                + "插件是 ZIP，根目录或唯一顶层目录里要有 plugin.json。最小结构：\n"
-                + "plugin.json\n"
-                + (("widget".equals(type))
-                    ? "  {\n    \"schema\":1, \"id\":\"" + id + "\", \"name\":\"" + name + "\",\n"
-                      + "    \"version\":\"1.0.0\", \"description\":\"...\", \"kind\":\"widget\",\n"
-                      + "    \"entry\":\"index.html\", \"permissions\":[\"storage\",\"ui\"],\n"
-                      + "    \"contributes\":{\"widgets\":[{\"id\":\"main\",\"name\":\"" + name + "\",\n"
-                      + "      \"entry\":\"index.html\",\"widthDp\":" + width + ",\"heightDp\":" + height + ",\n"
-                      + "      \"permissions\":[\"storage\",\"ui\"]}]}\n  }\n"
-                    : "  {\n    \"schema\":1, \"id\":\"" + id + "\", \"name\":\"" + name + "\",\n"
-                      + "    \"version\":\"1.0.0\", \"description\":\"...\", \"kind\":\"plugin\",\n"
-                      + "    \"entry\":\"index.html\", \"panel\":{\"title\":\"" + name + "\"},\n"
-                      + "    \"permissions\":[\"apps\",\"open\",\"storage\",\"ui\"],\n"
-                      + "    \"contributes\":{\"widgets\":[]}\n  }\n")
-                + "index.html（可增加 CSS/JS 文件，但必须相对路径引用）\n\n"
-                + "【window.LauncherHost 可用 API】\n"
-                + "LauncherHost.getPluginInfo() 返回 JSON 字符串\n"
-                + "LauncherHost.getApps() 返回已安装可启动应用的 JSON 数组（需要 apps 权限）\n"
-                + "LauncherHost.openApp(component) / openPackage(pkg) / openUrl(url)（需要 open 权限）\n"
-                + "LauncherHost.storageGet(key) / storageSet(key,value)（需要 storage 权限，按插件隔离）\n"
-                + "LauncherHost.toast(message)（需要 ui 权限）\n"
-                + "LauncherHost.close()\n\n"
-                + "【硬性要求】\n"
-                + "1. 只使用 HTML/CSS/JS，不依赖构建步骤、npm、Node 或远程服务器。\n"
-                + "2. 所有资源使用相对路径；不要引用本机绝对路径。\n"
-                + "3. 小组件必须适配任意宽高比，body 透明，圆角卡片，文字用 system-ui 字体，跟随系统深浅色可读。\n"
-                + "4. 不要用短间隔 setInterval（省电），用分钟对齐的 setTimeout 或按需刷新；不要在后台常驻轮询。\n"
-                + "5. 使用最少的权限；需要读取应用列表就声明 apps，需要打开应用才声明 open。\n"
-                + "6. 代码要能在 Android WebView（较新 Chromium）直接运行，不用模块打包。\n"
-                + "7. 完成后给出：文件树 + 每个文件完整内容 + 安装方法。\n";
+        String kind = "widget".equals(type) ? "自制小组件" : "面板插件";
+        String size = "widget".equals(type)
+                ? "小组件建议尺寸：" + width + "dp × " + height + "dp" : "";
+        String manifest;
+        if ("widget".equals(type)) {
+            manifest = "  {\n    \"schema\":1, \"id\":\"" + id + "\", \"name\":\"" + name + "\",\n"
+                    + "    \"version\":\"1.0.0\", \"description\":\"...\", \"kind\":\"widget\",\n"
+                    + "    \"entry\":\"index.html\", \"permissions\":[\"storage\",\"ui\"],\n"
+                    + "    \"contributes\":{\"widgets\":[{\"id\":\"main\",\"name\":\"" + name + "\",\n"
+                    + "      \"entry\":\"index.html\",\"widthDp\":" + width + ",\"heightDp\":" + height + ",\n"
+                    + "      \"permissions\":[\"storage\",\"ui\"]}]}\n  }";
+        } else {
+            manifest = "  {\n    \"schema\":1, \"id\":\"" + id + "\", \"name\":\"" + name + "\",\n"
+                    + "    \"version\":\"1.0.0\", \"description\":\"...\", \"kind\":\"plugin\",\n"
+                    + "    \"entry\":\"index.html\", \"panel\":{\"title\":\"" + name + "\"},\n"
+                    + "    \"permissions\":[\"apps\",\"open\",\"storage\",\"ui\"],\n"
+                    + "    \"contributes\":{\"widgets\":[]}\n  }";
+        }
+        String template = PromptStore.load(this, "plugin_prompt");
+        if (template.isEmpty()) return "提示词模板缺失：assets/prompts/plugin_prompt.txt";
+        return PromptStore.fill(template, "KIND", kind, "DESC", desc, "NAME", name,
+                "SIZE", size, "MANIFEST", manifest);
     }
 
     private void copyPrompt() {

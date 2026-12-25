@@ -165,6 +165,8 @@ public class LauncherActivity extends BaseActivity implements DesktopView.Host, 
     private boolean desktopDirty;
     private long appliedRevision;
     private long appliedSaveToken;
+    private int savedHomePage = 0;
+    private boolean restoringHomePage = true;
     private boolean compact;
     private int dockIconSize;
     private int drawerIconSize;
@@ -243,6 +245,10 @@ public class LauncherActivity extends BaseActivity implements DesktopView.Host, 
             pendingWidgetId = savedInstanceState.getInt("pendingWidgetId", -1);
             String p = savedInstanceState.getString("pendingWidgetProvider");
             pendingWidgetProvider = p == null ? null : ComponentName.unflattenFromString(p);
+            savedHomePage = savedInstanceState.getInt("home_page", 0);
+        } else {
+            savedHomePage = getSharedPreferences("launcher4_state", MODE_PRIVATE)
+                    .getInt("home_page", 0);
         }
 
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_SHOW_WALLPAPER);
@@ -259,6 +265,18 @@ public class LauncherActivity extends BaseActivity implements DesktopView.Host, 
         updateBarAppearance();
         Ui.applyTypeface(root, typeface);
         if (root != null) root.post(this::checkFirstRunMode);
+        if (workspace != null) {
+            workspace.post(() -> {
+                if (isFinishing() || workspace == null) {
+                    restoringHomePage = false;
+                    return;
+                }
+                workspace.setCurrentPage(savedHomePage);
+                restoringHomePage = false;
+                getSharedPreferences("launcher4_state", MODE_PRIVATE)
+                        .edit().putInt("home_page", workspace.getCurrentPage()).apply();
+            });
+        }
 
         IntentFilter filter = new IntentFilter();
         filter.addAction(Intent.ACTION_PACKAGE_ADDED);
@@ -665,6 +683,7 @@ public class LauncherActivity extends BaseActivity implements DesktopView.Host, 
         AppInfo clone = new AppInfo(main.label + (item.userId == 999 ? " · 分身" : " · 分身" + item.userId),
                 main.packageName, main.component, main.icon);
         clone.firstInstallTime = main.firstInstallTime;
+        clone.lastUpdateTime = main.lastUpdateTime;
         clone.userId = item.userId;
         return clone;
     }
@@ -1894,6 +1913,10 @@ public class LauncherActivity extends BaseActivity implements DesktopView.Host, 
 
     @Override
     public void onPageChanged(int page, int count) {
+        if (!restoringHomePage) {
+            getSharedPreferences("launcher4_state", MODE_PRIVATE)
+                    .edit().putInt("home_page", page).apply();
+        }
         if (pageIndicator == null) return;
         if (count <= 1) {
             pageIndicator.setVisibility(View.GONE);
@@ -4428,6 +4451,7 @@ public class LauncherActivity extends BaseActivity implements DesktopView.Host, 
         outState.putInt("pendingWidgetId", pendingWidgetId);
         outState.putString("pendingWidgetProvider",
                 pendingWidgetProvider == null ? null : pendingWidgetProvider.flattenToString());
+        outState.putInt("home_page", workspace == null ? 0 : workspace.getCurrentPage());
     }
 
     @Override
@@ -4457,7 +4481,13 @@ public class LauncherActivity extends BaseActivity implements DesktopView.Host, 
         updateDate();
         updateDefaultBanner();
         updateBarAppearance();
-        if (!drawerOpen) resumeWebWidgets();
+        if (!drawerOpen) {
+            // Let the home frame (icons/wallpaper) draw before resuming any
+            // embedded WebViews; this avoids a blank frame after returning
+            // from another app.
+            if (root != null) root.post(this::resumeWebWidgets);
+            else resumeWebWidgets();
+        }
         if (defaultBanner != null) defaultBanner.setVisibility(
                 (!compact && !nowDefault) ? View.VISIBLE : View.GONE);
     }
@@ -4495,7 +4525,8 @@ public class LauncherActivity extends BaseActivity implements DesktopView.Host, 
             dismissFolderDialog();
             closeDrawerImmediate();
             setEditMode(false);
-            if (workspace != null) workspace.setCurrentPage(0);
+            // Keep the page the user was on before opening an app; pressing
+            // Home must not force the desktop back to page 1.
         }
     }
 

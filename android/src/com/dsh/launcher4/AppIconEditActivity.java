@@ -20,7 +20,6 @@ import java.io.FileOutputStream;
 public class AppIconEditActivity extends BaseActivity {
     public static final String EXTRA_COMPONENT = "component";
     private static final int REQ_IMAGE = 4201;
-    private static final String DEFAULT_STYLE = "精致扁平插画，柔和渐变，统一圆角构图，无文字";
 
     private String component;
     private AppInfo app;
@@ -33,7 +32,7 @@ public class AppIconEditActivity extends BaseActivity {
     private static class TargetPack {
         String id;
         String label;
-        String style = DEFAULT_STYLE;
+        String style = "";
         File dir;
         boolean existing;
     }
@@ -199,7 +198,8 @@ public class AppIconEditActivity extends BaseActivity {
         TargetPack t = new TargetPack();
         t.id = "ai-" + System.currentTimeMillis();
         t.label = "AI 图标包";
-        t.style = DEFAULT_STYLE;
+        t.style = PromptStore.load(this, "icon_style");
+        if (t.style.isEmpty()) t.style = "扁平插画";
         String active = config.iconPackPackage;
         if (active != null && active.startsWith("local:")) {
             String id = active.substring(6);
@@ -211,7 +211,9 @@ public class AppIconEditActivity extends BaseActivity {
                     t.id = id;
                     t.label = pack.optString("label", "AI 图标包");
                     String style = pack.optString("style", "");
-                    t.style = style == null || style.trim().isEmpty() ? DEFAULT_STYLE : style;
+                    t.style = style == null || style.trim().isEmpty()
+                            ? PromptStore.load(this, "icon_style") : style;
+                    if (t.style.isEmpty()) t.style = "扁平插画";
                     t.dir = dir;
                     t.existing = true;
                 } catch (Throwable ignored) {
@@ -249,8 +251,8 @@ public class AppIconEditActivity extends BaseActivity {
         status.setText("AI 正在生成 64×64 图标…");
         new Thread(() -> {
             try {
-                String prompt = "Android app icon for " + label + ", " + style
-                        + ", centered symbol, clean flat/vector illustration, no text, no watermark, 1:1";
+                String prompt = PromptStore.fill(PromptStore.load(this, "icon_image"),
+                        "APP", label, "STYLE", style);
                 byte[] image = AiClient.generateImage(ai.image, prompt, "64x64");
                 runOnUiThread(() -> {
                     if (isFinishing()) return;

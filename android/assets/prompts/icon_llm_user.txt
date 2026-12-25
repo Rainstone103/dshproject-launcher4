@@ -1,0 +1,4 @@
+# LLM 用户消息模板；{{APP}} 和 {{STYLE}} 由程序替换。
+App: {{APP}}
+Style: {{STYLE}}
+Describe a clean square app icon with a centered symbol, recognizable at small size, no text, no watermark, no UI chrome.

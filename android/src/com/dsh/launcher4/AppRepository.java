@@ -50,7 +50,9 @@ public final class AppRepository {
             AppInfo appInfo = new AppInfo(label == null ? cn.getPackageName() : label.toString(),
                     ri.activityInfo.packageName, cn, icon);
             try {
-                appInfo.firstInstallTime = pm.getPackageInfo(ri.activityInfo.packageName, 0).firstInstallTime;
+                android.content.pm.PackageInfo pi = pm.getPackageInfo(ri.activityInfo.packageName, 0);
+                appInfo.firstInstallTime = pi.firstInstallTime;
+                appInfo.lastUpdateTime = pi.lastUpdateTime;
             } catch (Throwable ignored) {
             }
             result.add(appInfo);

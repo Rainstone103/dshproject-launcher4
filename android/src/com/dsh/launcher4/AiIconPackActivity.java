@@ -2,8 +2,11 @@ package com.dsh.launcher4;
 
 import android.content.res.ColorStateList;
 import android.os.Bundle;
+import android.text.Editable;
 import android.text.InputType;
+import android.text.TextWatcher;
 import android.view.Gravity;
+import android.view.View;
 import android.view.ViewGroup;
 import android.widget.CheckBox;
 import android.widget.EditText;
@@ -17,15 +20,15 @@ import org.json.JSONObject;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.util.ArrayList;
-import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Set;
+import java.util.Locale;
 
 /** Generates a local icon pack by calling the configured image (and optional LLM) API. */
 public class AiIconPackActivity extends BaseActivity {
     private EditText styleEdit;
     private EditText nameEdit;
     private Switch useLlmSwitch;
+    private EditText searchEdit;
     private TextView progress;
     private TextView generateButton;
     private TextView cancelButton;
@@ -41,7 +44,7 @@ public class AiIconPackActivity extends BaseActivity {
         content.setBackgroundColor(palette.bg);
         content.addView(toolbar("AI 生成图标包", true));
         content.addView(text("会为每个选中的应用调用一次生图 API；选中的越多越慢，也可能产生费用。"
-                + "列表只包含桌面（含 Dock 和桌面文件夹）上已有的应用，先为桌面图标生成图标包。"
+                + "可以搜索指定任意已安装应用，也可以用快捷方式按桌面、最近一周、系统应用或常用应用分类批量勾选。"
                 + "配置了 LLM 时可让它为每个图标写提示词，否则使用“风格提示词 + 应用名”。"
                 + "生图优先请求 64×64，若接口不接受该尺寸会尝试 128×128，再不行则不传 size 让接口自行决定。"
                 + "结果保存为本机 AI 图标包；之后可在单个应用的“更改图标”页面里用 AI 生成图标并加入这个图标包。", 12,
@@ -59,7 +62,8 @@ public class AiIconPackActivity extends BaseActivity {
         styleEdit.setMinLines(2);
         styleEdit.setMaxLines(4);
         styleEdit.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
-        styleEdit.setText("精致扁平插画，柔和渐变，统一圆角构图，无文字");
+        String defaultStyle = PromptStore.load(this, "icon_style");
+        styleEdit.setText(defaultStyle.isEmpty() ? "扁平插画" : defaultStyle);
         content.addView(styleEdit);
 
         LinearLayout llmRow = settingRow("用 LLM 生成图标提示词",
@@ -71,6 +75,23 @@ public class AiIconPackActivity extends BaseActivity {
         useLlmSwitch.setChecked(llmReady);
         llmRow.addView(useLlmSwitch);
         content.addView(llmRow);
+
+        content.addView(label("快捷选择"));
+        LinearLayout quick = card();
+        quick.addView(text("点击按钮只勾选匹配的应用，不会清空已经选中的项目。",
+                11, palette.onSurfaceVariant));
+        addQuickButton(quick, "桌面上的应用（含 Dock / 桌面文件夹）", this::selectDesktop);
+        addQuickButton(quick, "最近 1 周安装或更新过的应用", this::selectRecent);
+        addQuickButton(quick, "系统应用（设置 / 应用商店 / 主题商店 / 文件管理等）", this::selectSystem);
+        addQuickButton(quick, "常用应用分类…（社交 / 视频 / 影音 / 音乐 / 玩机 / 邮箱 / 网盘 / 论坛 / AI）",
+                this::showCommonCategories);
+        content.addView(quick);
+
+        content.addView(label("指定应用（可搜索）"));
+        searchEdit = field(false);
+        searchEdit.setSingleLine(true);
+        searchEdit.setHint("搜索应用名或包名");
+        content.addView(searchEdit);
 
         LinearLayout selectRow = new LinearLayout(this);
         selectRow.setGravity(Gravity.CENTER_VERTICAL);
@@ -87,15 +108,7 @@ public class AiIconPackActivity extends BaseActivity {
         selectRow.addView(none, nlp);
         content.addView(selectRow);
 
-        content.addView(label("选择桌面上的应用"));
-        List<AppInfo> list = desktopApps();
-        if (list.isEmpty()) {
-            TextView empty = text("桌面上还没有应用。请先把应用放到桌面，或在单个应用的“更改图标”里用 AI 生成。",
-                    13, palette.onSurfaceVariant);
-            empty.setPadding(0, Ui.dp(this, 8), 0, Ui.dp(this, 8));
-            content.addView(empty);
-        }
-        for (AppInfo app : list) {
+        for (AppInfo app : allApps()) {
             apps.add(app);
             CheckBox cb = new CheckBox(this);
             cb.setText(app.label);
@@ -107,6 +120,13 @@ public class AiIconPackActivity extends BaseActivity {
             checks.add(cb);
             content.addView(cb);
         }
+        searchEdit.addTextChangedListener(new TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
+            @Override public void onTextChanged(CharSequence s, int start, int before, int count) {}
+            @Override public void afterTextChanged(Editable s) {
+                applyAppFilter(s == null ? "" : s.toString());
+            }
+        });
 
         progress = text("", 13, palette.onSurfaceVariant);
         progress.setPadding(0, Ui.dp(this, 10), 0, 0);
@@ -135,31 +155,76 @@ public class AiIconPackActivity extends BaseActivity {
         Ui.applyWindowBackground(this, palette);
     }
 
-    private List<AppInfo> desktopApps() {
-        Set<String> keys = new LinkedHashSet<>();
-        if (config != null && config.items != null) {
-            for (Config.Item item : config.items) {
-                if (item == null) continue;
-                if ("app".equals(item.type) && item.component != null && !item.component.isEmpty()) {
-                    keys.add(item.component);
-                } else if ("folder".equals(item.type) && item.children != null) {
-                    for (String key : item.children) {
-                        if (key != null && !key.isEmpty()) keys.add(key);
-                    }
-                }
-            }
-        }
-        if (config != null && config.dock != null) {
-            for (String key : config.dock) {
-                if (key != null && !key.isEmpty()) keys.add(key);
-            }
-        }
+    private List<AppInfo> allApps() {
         List<AppInfo> result = new ArrayList<>();
         for (AppInfo app : AppRepository.get().getApps(this)) {
             if (app == null || getPackageName().equals(app.packageName)) continue;
-            if (keys.contains(app.key())) result.add(app);
+            result.add(app);
         }
         return result;
+    }
+
+    private void addQuickButton(LinearLayout parent, String text, Runnable action) {
+        TextView b = button(text, false, 14, 8);
+        b.setGravity(Gravity.CENTER_VERTICAL);
+        b.setOnClickListener(v -> action.run());
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.topMargin = Ui.dp(this, 6);
+        parent.addView(b, lp);
+    }
+
+    private void selectMatching(AppPresets.Matcher matcher) {
+        int matched = 0;
+        for (int i = 0; i < apps.size(); i++) {
+            if (matcher.matches(apps.get(i))) {
+                checks.get(i).setChecked(true);
+                matched++;
+            }
+        }
+        AppUtil.toast(this, matched > 0 ? ("已勾选 " + matched + " 个匹配应用")
+                : "没有找到匹配的已安装应用");
+    }
+
+    private void selectDesktop() {
+        final java.util.Set<String> keys = AppPresets.desktopKeys(config);
+        selectMatching(app -> keys.contains(app.key()));
+    }
+
+    private void selectRecent() {
+        selectMatching(AppPresets::isRecent);
+    }
+
+    private void selectSystem() {
+        selectMatching(app -> AppPresets.isSystemApp(this, app));
+    }
+
+    private void showCommonCategories() {
+        final List<AppPresets.Category> categories = AppPresets.categories();
+        String[] labels = new String[categories.size()];
+        for (int i = 0; i < categories.size(); i++) labels[i] = categories.get(i).title;
+        new android.app.AlertDialog.Builder(this, palette.dark
+                ? android.R.style.Theme_DeviceDefault_Dialog_Alert
+                : android.R.style.Theme_DeviceDefault_Light_Dialog_Alert)
+                .setTitle("常用应用分类")
+                .setItems(labels, (dialog, which) -> {
+                    if (which < 0 || which >= categories.size()) return;
+                    final AppPresets.Category category = categories.get(which);
+                    selectMatching(category::matches);
+                })
+                .setNegativeButton("取消", null)
+                .show();
+    }
+
+    private void applyAppFilter(String query) {
+        String q = query == null ? "" : query.trim().toLowerCase(Locale.ROOT);
+        for (int i = 0; i < apps.size(); i++) {
+            AppInfo app = apps.get(i);
+            boolean show = q.isEmpty()
+                    || (app.label != null && app.label.toLowerCase(Locale.ROOT).contains(q))
+                    || (app.packageName != null && app.packageName.toLowerCase(Locale.ROOT).contains(q));
+            checks.get(i).setVisibility(show ? View.VISIBLE : View.GONE);
+        }
     }
 
     private TextView label(String value) {
@@ -247,11 +312,9 @@ public class AiIconPackActivity extends BaseActivity {
                 if (useLlm) {
                     try {
                         prompt = AiClient.chat(ai.llm,
-                                "You write concise image-generation prompts for Android app icons. "
-                                        + "Output only one prompt, no explanation, no markdown.",
-                                "App: " + app.label + "\nStyle: " + style
-                                        + "\nDescribe a clean square app icon with a centered symbol, "
-                                        + "recognizable at small size, no text, no watermark, no UI chrome.");
+                                PromptStore.load(this, "icon_llm_system"),
+                                PromptStore.fill(PromptStore.load(this, "icon_llm_user"),
+                                        "APP", app.label, "STYLE", style));
                     } catch (Throwable e) {
                         prompt = null;
                     }
@@ -259,8 +322,8 @@ public class AiIconPackActivity extends BaseActivity {
                     prompt = null;
                 }
                 if (prompt == null || prompt.trim().isEmpty()) {
-                    prompt = "Android app icon for " + app.label + ", " + style
-                            + ", centered symbol, clean flat/vector illustration, no text, no watermark, 1:1";
+                    prompt = PromptStore.fill(PromptStore.load(this, "icon_image"),
+                            "APP", app.label, "STYLE", style);
                 }
                 byte[] image = AiClient.generateImage(ai.image, prompt, "64x64");
                 String fileName = "icon-" + index + ".png";

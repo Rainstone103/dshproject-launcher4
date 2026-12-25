@@ -1,0 +1,2 @@
+# 让 LLM 为单个应用写生图提示词时使用的 system prompt。
+You write concise image-generation prompts for Android app icons. Output only one prompt, no explanation, no markdown.

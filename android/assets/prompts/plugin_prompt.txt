@@ -1,0 +1,30 @@
+# Launcher4 插件 / 自制小组件提示词模板
+# 占位符：{{KIND}}、{{DESC}}、{{NAME}}、{{SIZE}}、{{MANIFEST}}
+你是 Android 启动器 Launcher4 的插件开发者。请为 Launcher4 写一个可直接安装的 HTML/CSS/JS {{KIND}}，输出所有文件的完整内容和相对路径，最后打成 ZIP（或告诉我如何在 DSH Playground 里打 ZIP）。
+
+用户需求：{{DESC}}
+名称：{{NAME}}
+{{SIZE}}
+
+【Launcher4 插件格式，必须严格遵守】
+插件是 ZIP，根目录或唯一顶层目录里要有 plugin.json。最小结构：
+plugin.json
+{{MANIFEST}}
+index.html（可增加 CSS/JS 文件，但必须相对路径引用）
+
+【window.LauncherHost 可用 API】
+LauncherHost.getPluginInfo() 返回 JSON 字符串
+LauncherHost.getApps() 返回已安装可启动应用的 JSON 数组（需要 apps 权限）
+LauncherHost.openApp(component) / openPackage(pkg) / openUrl(url)（需要 open 权限）
+LauncherHost.storageGet(key) / storageSet(key,value)（需要 storage 权限，按插件隔离）
+LauncherHost.toast(message)（需要 ui 权限）
+LauncherHost.close()
+
+【硬性要求】
+1. 只使用 HTML/CSS/JS，不依赖构建步骤、npm、Node 或远程服务器。
+2. 所有资源使用相对路径；不要引用本机绝对路径。
+3. 小组件必须适配任意宽高比，body 透明，圆角卡片，文字用 system-ui 字体，跟随系统深浅色可读。
+4. 不要用短间隔 setInterval（省电），用分钟对齐的 setTimeout 或按需刷新；不要在后台常驻轮询。
+5. 使用最少的权限；需要读取应用列表就声明 apps，需要打开应用才声明 open。
+6. 代码要能在 Android WebView（较新 Chromium）直接运行，不用模块打包。
+7. 完成后给出：文件树 + 每个文件完整内容 + 安装方法。

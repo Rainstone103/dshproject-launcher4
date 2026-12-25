@@ -9,6 +9,7 @@ public class AppInfo {
     public ComponentName component;
     public Drawable icon;
     public long firstInstallTime;
+    public long lastUpdateTime;
     public int userId = 0;
 
     public AppInfo(String label, String packageName, ComponentName component, Drawable icon) {
