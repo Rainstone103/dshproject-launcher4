@@ -1,55 +1,46 @@
 package com.dsh.launcher4;
 
 import android.app.Application;
-import android.content.BroadcastReceiver;
-import android.content.Context;
-import android.content.Intent;
-import android.content.IntentFilter;
-import android.os.Build;
+import android.content.SharedPreferences;
+
+import java.io.File;
 
 public class LauncherApp extends Application {
-    private static final String ACTION_PREFERRED_ACTIVITY_CHANGED =
-            "android.intent.action.ACTION_PREFERRED_ACTIVITY_CHANGED";
-
     @Override
     public void onCreate() {
         super.onCreate();
         try {
-            DataStore.root(this);
+            File root = DataStore.root(this);
             SystemSettingsAlias.apply(this, Config.load(this));
+            // The old last-frame cache is no longer used; remove any leftover files.
+            new File(root, "home-last-frame.png").delete();
+            new File(root, "home-last-frame.png.page").delete();
+            new File(root, "home-last-frame.png.tmp").delete();
         } catch (Throwable ignored) {
         }
-        registerHomeChangeObservers();
-        syncAnimatorScale();
+        restoreLegacyAnimatorScale();
     }
 
-    private void registerHomeChangeObservers() {
+    /** Restore a value left by the removed 0.12.14 animator-scale experiment. */
+    private void restoreLegacyAnimatorScale() {
         try {
-            BroadcastReceiver receiver = new BroadcastReceiver() {
-                @Override
-                public void onReceive(Context context, Intent intent) {
-                    // This listener only starts the 0.01 tuning when Launcher4
-                    // becomes the home app. It must not trigger restoration.
-                    Config cfg = Config.load(LauncherApp.this);
-                    if (cfg.animatorScale001 && Config.isDefaultHome(LauncherApp.this)) {
-                        AnimatorScaleTuner.ensureApplied(LauncherApp.this);
-                    }
+            final SharedPreferences prefs = getSharedPreferences(
+                    "launcher4_animator_scale", MODE_PRIVATE);
+            if (!prefs.getBoolean("applied", false)) return;
+            if (!ShizukuShell.hasPermission()) return;
+            final String original = prefs.getString("original", "");
+            new Thread(() -> {
+                ShellResult result;
+                if (original == null || original.isEmpty()) {
+                    result = new ShizukuShell().run(
+                            "settings delete global animator_duration_scale");
+                } else {
+                    result = new ShizukuShell().run(
+                            "settings put global animator_duration_scale "
+                                    + ShellUtil.quote(original));
                 }
-            };
-            IntentFilter filter = new IntentFilter(ACTION_PREFERRED_ACTIVITY_CHANGED);
-            if (Build.VERSION.SDK_INT >= 33) {
-                registerReceiver(receiver, filter, Context.RECEIVER_NOT_EXPORTED);
-            } else {
-                registerReceiver(receiver, filter);
-            }
-        } catch (Throwable ignored) {
-        }
-    }
-
-    private void syncAnimatorScale() {
-        try {
-            Config cfg = Config.load(this);
-            AnimatorScaleTuner.sync(this, cfg.animatorScale001);
+                if (result.code == 0) prefs.edit().clear().apply();
+            }, "launcher4-animator-cleanup").start();
         } catch (Throwable ignored) {
         }
     }

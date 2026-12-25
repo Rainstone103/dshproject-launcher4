@@ -36,8 +36,7 @@ public class Config {
     public boolean drawerButtonDrawer = true;    // show/use dock drawer button
     public boolean allowSingleAppFolder = false; // keep normal folders with one app
     public boolean webWidgetUnload = true; // unload off-page/background WebViews to save memory
-    public boolean powerSave = false; // skip background prefetch and last-frame disk writes
-    public boolean animatorScale001 = true; // set system animator scale to 0.01 while default home
+    public boolean powerSave = false; // skip background icon prefetch and eager WebView work
     public boolean pendingGridReflow = false;    // re-snap desktop after grid change
     public boolean autoReflowOnGridChange = true;
     public boolean modeChosen = false;
@@ -196,7 +195,6 @@ public class Config {
             config.allowSingleAppFolder = o.optBoolean("allowSingleAppFolder", false);
             config.webWidgetUnload = o.optBoolean("webWidgetUnload", true);
             config.powerSave = o.optBoolean("powerSave", false);
-            config.animatorScale001 = o.optBoolean("animatorScale001", true);
             boolean hadAutoReflow = o.has("autoReflowOnGridChange");
             config.autoReflowOnGridChange = o.optBoolean("autoReflowOnGridChange", true);
             config.pendingGridReflow = o.optBoolean("pendingGridReflow", false);
@@ -311,7 +309,6 @@ public class Config {
             o.put("allowSingleAppFolder", allowSingleAppFolder);
         o.put("webWidgetUnload", webWidgetUnload);
         o.put("powerSave", powerSave);
-        o.put("animatorScale001", animatorScale001);
             o.put("pendingGridReflow", pendingGridReflow);
             o.put("autoReflowOnGridChange", autoReflowOnGridChange);
             o.put("modeChosen", modeChosen);

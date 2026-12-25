@@ -113,11 +113,6 @@ public final class HomeRole {
                     if (ShizukuShell.hasPermission()) {
                         AppUtil.toast(activity, "正在通过 Shizuku 切换桌面…");
                         new Thread(() -> {
-                            // If the scale was tuned while Launcher4 was home, put the
-                            // user's original value back before removing the role.
-                            if (!activity.getPackageName().equals(pkg)) {
-                                AnimatorScaleTuner.restoreIfAppliedBlocking(activity);
-                            }
                             ShellBackend backend = new ShizukuShell();
                             forceSetHomePackage(backend, pkg, component);
                             try { Thread.sleep(500); } catch (InterruptedException ignored) {}
@@ -245,8 +240,6 @@ public final class HomeRole {
     }
 
     private static void openSystemHomeSettings(Activity activity) {
-        // Restore before the user can switch away in the system picker.
-        AnimatorScaleTuner.restoreIfApplied(activity);
         try {
             activity.startActivity(new Intent(Settings.ACTION_HOME_SETTINGS));
             return;
