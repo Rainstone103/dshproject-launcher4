@@ -150,6 +150,15 @@ public final class AiClient {
     }
 
     public static byte[] generateImage(AiConfig.Endpoint ep, String prompt) throws Exception {
+        return generateImage(ep, prompt, "1024x1024");
+    }
+
+    /**
+     * Generates an image. If the provider rejects the requested size, falls back
+     * to smaller alternatives (for icon packs: 64x64 -> 128x128 -> provider default).
+     */
+    public static byte[] generateImage(AiConfig.Endpoint ep, String prompt,
+                                       String preferredSize) throws Exception {
         if (ep == null) throw new Exception("没有 API 配置");
         String key = clean(ep.apiKey);
         String model = clean(ep.model);
@@ -160,26 +169,46 @@ public final class AiClient {
             throw new Exception("生图目前仅支持 OpenAI 兼容图像接口；请选择 OpenAI 兼容厂商或自定义接口");
         }
         String base = baseUrl(ep);
-        JSONObject body = new JSONObject();
-        body.put("model", model);
-        body.put("prompt", prompt);
-        body.put("n", 1);
-        body.put("size", "1024x1024");
-        body.put("response_format", "b64_json");
         Map<String, String> headers = new LinkedHashMap<>();
         headers.put("Authorization", "Bearer " + key);
-        String text;
-        try {
-            text = requestText(base + "/images/generations", "POST", headers, body.toString());
-        } catch (Exception first) {
-            // Some newer image models always return base64 and reject response_format.
-            try {
-                body.remove("response_format");
-                text = requestText(base + "/images/generations", "POST", headers, body.toString());
-            } catch (Exception second) {
-                throw second;
+        List<String> sizes = new ArrayList<>();
+        String preferred = preferredSize == null ? "" : preferredSize.trim();
+        if (!preferred.isEmpty()) {
+            sizes.add(preferred);
+            if ("64x64".equalsIgnoreCase(preferred) || "64*64".equalsIgnoreCase(preferred)) {
+                sizes.add("128x128");
             }
         }
+        sizes.add("");
+        Exception last = null;
+        for (String size : sizes) {
+            JSONObject body = new JSONObject();
+            body.put("model", model);
+            body.put("prompt", prompt);
+            body.put("n", 1);
+            if (!size.isEmpty()) body.put("size", size);
+            body.put("response_format", "b64_json");
+            try {
+                String text;
+                try {
+                    text = requestText(base + "/images/generations", "POST", headers, body.toString());
+                } catch (Exception first) {
+                    if (isSizeRelated(first)) throw first;
+                    // Some newer image models always return base64 and reject response_format.
+                    body.remove("response_format");
+                    text = requestText(base + "/images/generations", "POST", headers, body.toString());
+                }
+                return parseImageResponse(text, headers, key);
+            } catch (Exception e) {
+                last = e;
+                if (!isSizeRelated(e)) throw e;
+            }
+        }
+        throw last != null ? last : new Exception("生图接口没有返回图片");
+    }
+
+    private static byte[] parseImageResponse(String text, Map<String, String> headers,
+                                             String key) throws Exception {
         JSONObject o = new JSONObject(text);
         JSONArray data = o.optJSONArray("data");
         if (data == null || data.length() == 0) throw new Exception("生图接口没有返回图片");
@@ -202,6 +231,18 @@ public final class AiClient {
             }
         }
         throw new Exception("生图接口没有返回 b64_json 或 url");
+    }
+
+    private static boolean isSizeRelated(Exception e) {
+        if (e == null || e.getMessage() == null) return false;
+        String m = e.getMessage().toLowerCase(java.util.Locale.ROOT);
+        // Many OpenAI-compatible servers reject an unsupported size with a
+        // generic 400/422 instead of naming the parameter. Fall back anyway.
+        return m.contains("http 400") || m.contains("http 422")
+                || m.contains("size") || m.contains("resolution") || m.contains("dimension")
+                || m.contains("width") || m.contains("height")
+                || m.contains("像素") || m.contains("尺寸") || m.contains("分辨率")
+                || m.contains("大小");
     }
 
     public static byte[] speech(AiConfig.Endpoint ep, String text, String voice) throws Exception {

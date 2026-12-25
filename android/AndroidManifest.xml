@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="com.dsh.launcher4"
-    android:versionCode="16"
-    android:versionName="0.12.1">
+    android:versionCode="18"
+    android:versionName="0.12.3">
 
     <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="35" />
 
@@ -128,6 +128,16 @@
         <activity
             android:name=".AiEndpointActivity"
             android:exported="false"
+            android:theme="@style/AppTheme" />
+        <activity
+            android:name=".AiIconPackActivity"
+            android:exported="false"
+            android:label="AI 生成图标包"
+            android:theme="@style/AppTheme" />
+        <activity
+            android:name=".AppIconEditActivity"
+            android:exported="false"
+            android:label="更改图标"
             android:theme="@style/AppTheme" />
         <!-- Internal media players: opened from Launcher4 settings or a file's
              "open with" action, not listed in the app drawer. -->

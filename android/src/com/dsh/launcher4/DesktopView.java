@@ -656,9 +656,13 @@ public class DesktopView extends ViewGroup {
 
     private float[] findFreeCellOnPage(View self, float w, float h, int pageIndex) {
         int rowCount = Math.max(1, rows);
+        int spanW = Math.max(1, Math.min(columns, (int) Math.ceil(w / (float) cellW - 0.0001f)));
+        int spanH = Math.max(1, Math.min(rowCount, (int) Math.ceil(h / (float) cellH - 0.0001f)));
+        int maxCol = Math.max(0, columns - spanW);
+        int maxRow = Math.max(0, rowCount - spanH);
         List<int[]> cells = new ArrayList<>();
-        for (int r = 0; r < rowCount; r++) {
-            for (int c = 0; c < columns; c++) cells.add(new int[]{c, r});
+        for (int r = 0; r <= maxRow; r++) {
+            for (int c = 0; c <= maxCol; c++) cells.add(new int[]{c, r});
         }
         cells.sort(Comparator.comparingInt(c -> c[0] * c[0] + c[1] * c[1]));
         for (int[] cell : cells) {
@@ -1039,8 +1043,10 @@ public class DesktopView extends ViewGroup {
         if (drag == null) return;
         edgeLastRawX = rawX;
         edgeLastRawY = rawY;
+        // Keep the page-turn strip narrower than the rightmost icon column so a
+        // slow drop at the edge of the grid does not turn the page instead.
         float threshold = getResources().getDisplayMetrics().widthPixels
-                - Ui.dp(getContext(), 64);
+                - Ui.dp(getContext(), 24);
         if (rawX >= threshold && !edgePageTriggered) {
             if (edgePageRunnable == null) {
                 edgePageRunnable = new Runnable() {
@@ -1122,15 +1128,21 @@ public class DesktopView extends ViewGroup {
 
     private float[] nearestFreeCell(Config.Item self, View selfView, int w, int h, int desiredCol, int desiredRow) {
         int rowCount = Math.max(1, rows);
+        int spanW = Math.max(1, Math.min(columns, (int) Math.ceil(w / (float) cellW - 0.0001f)));
+        int spanH = Math.max(1, Math.min(rowCount, (int) Math.ceil(h / (float) cellH - 0.0001f)));
+        int maxCol = Math.max(0, columns - spanW);
+        int maxRow = Math.max(0, rowCount - spanH);
+        int dc = Math.max(0, Math.min(maxCol, desiredCol));
+        int dr = Math.max(0, Math.min(maxRow, desiredRow));
         List<int[]> cells = new ArrayList<>();
-        for (int r = 0; r < rowCount; r++) {
-            for (int c = 0; c < columns; c++) cells.add(new int[]{c, r});
+        for (int r = 0; r <= maxRow; r++) {
+            for (int c = 0; c <= maxCol; c++) cells.add(new int[]{c, r});
         }
-        final int dc = desiredCol;
-        final int dr = desiredRow;
+        final int fdc = dc;
+        final int fdr = dr;
         cells.sort(Comparator.comparingInt(c -> {
-            int dx = c[0] - dc;
-            int dy = c[1] - dr;
+            int dx = c[0] - fdc;
+            int dy = c[1] - fdr;
             return dx * dx + dy * dy;
         }));
         for (int[] cell : cells) {
@@ -1138,8 +1150,7 @@ public class DesktopView extends ViewGroup {
             float top = cell[1] * cellH;
             if (!overlaps(selfView, left, top, w, h, self.page)) return new float[]{left, top};
         }
-        return new float[]{Math.max(0, Math.min(columns - 1, dc)) * cellW,
-                Math.max(0, Math.min(rowCount - 1, dr)) * cellH};
+        return new float[]{dc * cellW, dr * cellH};
     }
 
     @Override

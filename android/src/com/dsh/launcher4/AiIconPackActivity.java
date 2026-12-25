@@ -17,7 +17,9 @@ import org.json.JSONObject;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Set;
 
 /** Generates a local icon pack by calling the configured image (and optional LLM) API. */
 public class AiIconPackActivity extends BaseActivity {
@@ -39,8 +41,10 @@ public class AiIconPackActivity extends BaseActivity {
         content.setBackgroundColor(palette.bg);
         content.addView(toolbar("AI 生成图标包", true));
         content.addView(text("会为每个选中的应用调用一次生图 API；选中的越多越慢，也可能产生费用。"
+                + "列表只包含桌面（含 Dock 和桌面文件夹）上已有的应用，先为桌面图标生成图标包。"
                 + "配置了 LLM 时可让它为每个图标写提示词，否则使用“风格提示词 + 应用名”。"
-                + "结果保存为本机 AI 图标包，可在图标包列表中选回系统默认。", 12,
+                + "生图优先请求 64×64，若接口不接受该尺寸会尝试 128×128，再不行则不传 size 让接口自行决定。"
+                + "结果保存为本机 AI 图标包；之后可在单个应用的“更改图标”页面里用 AI 生成图标并加入这个图标包。", 12,
                 palette.onSurfaceVariant));
 
         content.addView(label("图标包名称"));
@@ -83,10 +87,15 @@ public class AiIconPackActivity extends BaseActivity {
         selectRow.addView(none, nlp);
         content.addView(selectRow);
 
-        content.addView(label("选择应用"));
-        List<AppInfo> list = AppRepository.get().getApps(this);
+        content.addView(label("选择桌面上的应用"));
+        List<AppInfo> list = desktopApps();
+        if (list.isEmpty()) {
+            TextView empty = text("桌面上还没有应用。请先把应用放到桌面，或在单个应用的“更改图标”里用 AI 生成。",
+                    13, palette.onSurfaceVariant);
+            empty.setPadding(0, Ui.dp(this, 8), 0, Ui.dp(this, 8));
+            content.addView(empty);
+        }
         for (AppInfo app : list) {
-            if (app == null || getPackageName().equals(app.packageName)) continue;
             apps.add(app);
             CheckBox cb = new CheckBox(this);
             cb.setText(app.label);
@@ -124,6 +133,33 @@ public class AiIconPackActivity extends BaseActivity {
         setContentView(scroll);
         Ui.applyTypeface(scroll, typeface);
         Ui.applyWindowBackground(this, palette);
+    }
+
+    private List<AppInfo> desktopApps() {
+        Set<String> keys = new LinkedHashSet<>();
+        if (config != null && config.items != null) {
+            for (Config.Item item : config.items) {
+                if (item == null) continue;
+                if ("app".equals(item.type) && item.component != null && !item.component.isEmpty()) {
+                    keys.add(item.component);
+                } else if ("folder".equals(item.type) && item.children != null) {
+                    for (String key : item.children) {
+                        if (key != null && !key.isEmpty()) keys.add(key);
+                    }
+                }
+            }
+        }
+        if (config != null && config.dock != null) {
+            for (String key : config.dock) {
+                if (key != null && !key.isEmpty()) keys.add(key);
+            }
+        }
+        List<AppInfo> result = new ArrayList<>();
+        for (AppInfo app : AppRepository.get().getApps(this)) {
+            if (app == null || getPackageName().equals(app.packageName)) continue;
+            if (keys.contains(app.key())) result.add(app);
+        }
+        return result;
     }
 
     private TextView label(String value) {
@@ -226,7 +262,7 @@ public class AiIconPackActivity extends BaseActivity {
                     prompt = "Android app icon for " + app.label + ", " + style
                             + ", centered symbol, clean flat/vector illustration, no text, no watermark, 1:1";
                 }
-                byte[] image = AiClient.generateImage(ai.image, prompt);
+                byte[] image = AiClient.generateImage(ai.image, prompt, "64x64");
                 String fileName = "icon-" + index + ".png";
                 try (FileOutputStream out = new FileOutputStream(new File(dir, fileName))) {
                     out.write(image);
@@ -247,6 +283,7 @@ public class AiIconPackActivity extends BaseActivity {
                 pack.put("id", id);
                 pack.put("label", packName);
                 pack.put("components", components);
+                pack.put("style", style);
                 DataStore.writeText(new File(dir, "pack.json"), pack.toString());
                 Config c = Config.load(this);
                 c.iconPackPackage = "local:" + id;

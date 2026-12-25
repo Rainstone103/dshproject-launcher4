@@ -1304,7 +1304,7 @@ public class LauncherActivity extends BaseActivity implements DesktopView.Host, 
             return;
         }
         float threshold = getResources().getDisplayMetrics().widthPixels
-                - Ui.dp(this, 64);
+                - Ui.dp(this, 24);
         if (rawX >= threshold) {
             if (drawerEdgeRunnable == null) {
                 drawerEdgeRunnable = new Runnable() {
@@ -2255,7 +2255,7 @@ public class LauncherActivity extends BaseActivity implements DesktopView.Host, 
         quick.add(new BubbleQuickAction("分享", R.drawable.ic_share, false,
                 () -> shareApp(app)));
         quick.add(new BubbleQuickAction("编辑", R.drawable.ic_edit, false,
-                () -> editAppIcon(app.key())));
+                () -> openIconEdit(app.key())));
         if (context == BUBBLE_HOME) {
             quick.add(new BubbleQuickAction("移除", R.drawable.ic_close, false,
                     () -> { if (item != null) removeItem(item); }));
@@ -2283,17 +2283,8 @@ public class LauncherActivity extends BaseActivity implements DesktopView.Host, 
             addShortcutRows(rows, cn, shortcuts, anchor);
         }
         rows.add(new BubbleRow("打开应用", 0, app.icon, false, () -> launchApp(app)));
-        if (config.icons.containsKey(app.key())) {
-            rows.add(new BubbleRow("编辑裁剪位置", R.drawable.ic_edit, null, false,
-                    () -> openIconCrop(app.key())));
-            rows.add(new BubbleRow("更换图标", R.drawable.ic_palette, null, false,
-                    () -> pickIcon(app.key())));
-            rows.add(new BubbleRow("恢复默认图标", R.drawable.ic_palette, null, false,
-                    () -> resetIcon(app.key())));
-        } else {
-            rows.add(new BubbleRow("设置自定义图标", R.drawable.ic_palette, null, false,
-                    () -> pickIcon(app.key())));
-        }
+        rows.add(new BubbleRow("更改图标", R.drawable.ic_palette, null, false,
+                () -> openIconEdit(app.key())));
         if (!keep && !shortcuts.isEmpty() && context != BUBBLE_FOLDER) {
             rows.add(new BubbleRow("展开第三方选单", R.drawable.ic_chevron_right, null, false,
                     () -> showShortcutBubble(app.label + " · 第三方选单", cn, shortcuts, anchor)));
@@ -4143,9 +4134,19 @@ public class LauncherActivity extends BaseActivity implements DesktopView.Host, 
     }
 
     private void editAppIcon(String component) {
+        openIconEdit(component);
+    }
+
+    private void openIconEdit(String component) {
         if (component == null || component.isEmpty()) return;
-        if (config.icons.containsKey(component)) openIconCrop(component);
-        else pickIcon(component);
+        try {
+            Intent intent = new Intent(this, AppIconEditActivity.class);
+            intent.putExtra(AppIconEditActivity.EXTRA_COMPONENT, component);
+            startActivity(intent);
+            appliedRevision = -1;
+        } catch (Throwable e) {
+            AppUtil.toast(this, "无法打开更改图标页面");
+        }
     }
 
     private void openIconCrop(String component) {

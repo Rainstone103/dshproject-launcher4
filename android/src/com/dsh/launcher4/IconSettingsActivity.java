@@ -63,8 +63,10 @@ public class IconSettingsActivity extends BaseActivity {
         listView.setAdapter(adapter);
         listView.setOnItemClickListener((parent, view, position, id) -> {
             if (position >= 0 && position < apps.size()) {
-                pendingApp = apps.get(position);
-                pickIcon();
+                AppInfo app = apps.get(position);
+                Intent intent = new Intent(this, AppIconEditActivity.class);
+                intent.putExtra(AppIconEditActivity.EXTRA_COMPONENT, app.key());
+                startActivity(intent);
             }
         });
         listView.setOnItemLongClickListener((parent, view, position, id) -> {
