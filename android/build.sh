@@ -44,7 +44,7 @@ java -cp "$BT/lib/d8.jar" com.android.tools.r8.D8 --min-api 26 --lib "$JAR" \
 echo "==> 打包"
 python3 tools/package_apk.py build/app.apk build/dex/classes.dex build/unsigned.apk
 
-NAME="${APK_NAME:-Launcher4-v0.12.10.apk}"
+NAME="${APK_NAME:-Launcher4-v0.12.11.apk}"
 OUT="$PROJ/dist/$NAME"
 mkdir -p "$PROJ/dist"
 echo "==> 签名"

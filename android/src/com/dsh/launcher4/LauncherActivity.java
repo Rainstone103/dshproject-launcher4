@@ -817,6 +817,14 @@ public class LauncherActivity extends BaseActivity implements DesktopView.Host, 
         }
     }
 
+    private void ensureKeepAliveService() {
+        if (config.keepAliveService) {
+            if (!HomeKeepAliveService.isRunning()) HomeKeepAliveService.start(this);
+        } else if (HomeKeepAliveService.isRunning()) {
+            HomeKeepAliveService.stop(this);
+        }
+    }
+
     private void ensureAppIcon(AppInfo app) {
         if (app == null || app.icon != null || app.component == null) return;
         try {
@@ -4740,6 +4748,7 @@ public class LauncherActivity extends BaseActivity implements DesktopView.Host, 
                 updateBarAppearance();
                 if (!drawerOpen) resumeWebWidgets();
                 startBackgroundIconPrefetch();
+                ensureKeepAliveService();
             }
         };
         if (root != null) root.postDelayed(resumeDeferred, 64L);
