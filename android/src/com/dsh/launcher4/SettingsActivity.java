@@ -212,15 +212,6 @@ public class SettingsActivity extends BaseActivity {
                     config.webWidgetUnload = value;
                     persist();
                 });
-        addSwitch(desktop, "后台常驻服务（默认开）",
-                "保持 Launcher4 进程常驻内存，减少返回桌面时系统重新启动桌面导致的壁纸空白；"
-                        + "会显示一条低优先级常驻通知（可在通知设置里授权显示）",
-                config.keepAliveService, value -> {
-                    config.keepAliveService = value;
-                    persist();
-                    if (value) HomeKeepAliveService.start(this);
-                    else HomeKeepAliveService.stop(this);
-                });
         addButton(desktop, "应用图标与长按菜单", v -> startActivity(new Intent(this, IconSettingsActivity.class)));
         addButton(desktop, "系统应用分身（Shizuku）…", v -> startActivity(new Intent(this, CloneAppsActivity.class)));
         if (android.os.Build.VERSION.SDK_INT >= 34) {
@@ -291,7 +282,7 @@ public class SettingsActivity extends BaseActivity {
         content.addView(sectionLabel("关于"));
         LinearLayout about = card();
         about.addView(text("Launcher4 " + versionName() + " · " + getPackageName(), 13, palette.onSurface));
-        about.addView(text("轻量桌面：默认开启低优先级前台常驻服务用于加快返回（可在“桌面 → 后台常驻服务”关闭）；没有插件、自制小组件或桌面小组件时不会启动 WebView 计时器。",
+        about.addView(text("轻量桌面：没有常驻服务；没有插件、自制小组件或桌面小组件时不会启动 WebView 计时器。",
                 12, palette.onSurfaceVariant));
         content.addView(about);
 

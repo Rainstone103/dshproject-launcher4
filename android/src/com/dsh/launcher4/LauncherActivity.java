@@ -54,6 +54,8 @@ import android.view.Window;
 import android.view.WindowInsets;
 import android.view.WindowManager;
 import android.view.ViewGroup;
+import android.view.ViewParent;
+import android.view.ViewTreeObserver;
 import android.view.WindowManager;
 import android.view.inputmethod.EditorInfo;
 import android.view.animation.DecelerateInterpolator;
@@ -175,6 +177,12 @@ public class LauncherActivity extends BaseActivity implements DesktopView.Host, 
     private boolean homeInitialized;
     private boolean resumedBeforeInit;
     private boolean showingLastFrame;
+    private ImageView snapshotInitialView;
+    private ImageView pausedSnapshotView;
+    private Bitmap pausedSnapshotBitmap;
+    private boolean pausedSnapshotShowing;
+    private boolean pausedSnapshotRestoreScheduled;
+    private boolean homeBuildStarted;
     private boolean iconPrefetchStarted;
     private volatile boolean iconPrefetchCancelled;
     private final Handler webMemoryHandler = new Handler(Looper.getMainLooper());
@@ -239,11 +247,10 @@ public class LauncherActivity extends BaseActivity implements DesktopView.Host, 
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         readSavedHomePage(savedInstanceState);
-        if (showLastFrameSnapshot()) {
-            // Let the window draw the saved home frame first. The full view
-            // hierarchy is then built on the next looper turn.
-            getWindow().getDecorView().postDelayed(
-                    () -> initializeHome(savedInstanceState), 48L);
+        if (showLastFrameSnapshot() && snapshotInitialView != null) {
+            // The snapshot must be drawn once before the heavy view tree is
+            // built. A fixed delay can fire before the first real frame.
+            afterNextDraw(snapshotInitialView, () -> initializeHome(savedInstanceState));
         } else {
             initializeHome(savedInstanceState);
         }
@@ -267,7 +274,8 @@ public class LauncherActivity extends BaseActivity implements DesktopView.Host, 
     }
 
     private void initializeHome(Bundle savedInstanceState) {
-        if (isFinishing()) return;
+        if (isFinishing() || homeBuildStarted) return;
+        homeBuildStarted = true;
         appliedRevision = config.revision;
         appliedSaveToken = Config.saveToken();
         if (normalizeSingleAppFolders()) {
@@ -336,6 +344,7 @@ public class LauncherActivity extends BaseActivity implements DesktopView.Host, 
             getWindow().setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
             showingLastFrame = false;
         }
+        snapshotInitialView = null;
         if (resumedBeforeInit && !homePaused) {
             resumedBeforeInit = false;
             doResumeWork();
@@ -814,14 +823,6 @@ public class LauncherActivity extends BaseActivity implements DesktopView.Host, 
         try {
             IconLoader.getAppIcon(context, app, size, cfg);
         } catch (Throwable ignored) {
-        }
-    }
-
-    private void ensureKeepAliveService() {
-        if (config.keepAliveService) {
-            if (!HomeKeepAliveService.isRunning()) HomeKeepAliveService.start(this);
-        } else if (HomeKeepAliveService.isRunning()) {
-            HomeKeepAliveService.stop(this);
         }
     }
 
@@ -1935,6 +1936,7 @@ public class LauncherActivity extends BaseActivity implements DesktopView.Host, 
             snapshot.setImageBitmap(bmp);
             setContentView(snapshot, new ViewGroup.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+            snapshotInitialView = snapshot;
             showingLastFrame = true;
             return true;
         } catch (Throwable e) {
@@ -1942,9 +1944,9 @@ public class LauncherActivity extends BaseActivity implements DesktopView.Host, 
         }
     }
 
-    /** Saves the current home content as a transparent PNG; compression runs off-main. */
+    /** Keeps a lightweight last-frame content view while paused and saves it for process restarts. */
     private void captureHomeSnapshot() {
-        if (!homeInitialized || root == null || drawerOpen || editMode) return;
+        if (!homeInitialized || root == null || drawerOpen || editMode || pausedSnapshotShowing) return;
         final int w = root.getWidth();
         final int h = root.getHeight();
         if (w <= 0 || h <= 0) return;
@@ -1957,6 +1959,19 @@ public class LauncherActivity extends BaseActivity implements DesktopView.Host, 
             return;
         }
         final int snapshotPage = workspace == null ? 0 : workspace.getCurrentPage();
+        // Replace the heavy home view tree while paused. On return the window's
+        // first frame is only this ImageView, then the real view is restored.
+        try {
+            ImageView snapshot = new ImageView(this);
+            snapshot.setScaleType(ImageView.ScaleType.FIT_XY);
+            snapshot.setImageBitmap(bmp);
+            setContentView(snapshot, new ViewGroup.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+            pausedSnapshotView = snapshot;
+            pausedSnapshotBitmap = bmp;
+            pausedSnapshotShowing = true;
+        } catch (Throwable ignored) {
+        }
         final File file = new File(DataStore.root(this), HOME_SNAPSHOT_FILE);
         final File tmp = new File(file.getAbsolutePath() + ".tmp");
         new Thread(() -> {
@@ -1977,10 +1992,70 @@ public class LauncherActivity extends BaseActivity implements DesktopView.Host, 
                 }
             } catch (Throwable ignored) {
             } finally {
-                bmp.recycle();
                 if (!ok) tmp.delete();
             }
         }, "launcher4-home-snapshot").start();
+    }
+
+    /** Runs an action after the given view has actually been drawn once. */
+    private void afterNextDraw(final View view, final Runnable action) {
+        if (view == null) {
+            action.run();
+            return;
+        }
+        final boolean[] done = new boolean[1];
+        final ViewTreeObserver.OnDrawListener listener = new ViewTreeObserver.OnDrawListener() {
+            @Override
+            public void onDraw() {
+                if (done[0]) return;
+                done[0] = true;
+                view.post(() -> {
+                    try {
+                        ViewTreeObserver vto = view.getViewTreeObserver();
+                        if (vto.isAlive()) vto.removeOnDrawListener(this);
+                    } catch (Throwable ignored) {
+                    }
+                    action.run();
+                });
+            }
+        };
+        view.getViewTreeObserver().addOnDrawListener(listener);
+        view.postDelayed(() -> {
+            if (done[0]) return;
+            done[0] = true;
+            try {
+                ViewTreeObserver vto = view.getViewTreeObserver();
+                if (vto.isAlive()) vto.removeOnDrawListener(listener);
+            } catch (Throwable ignored) {
+            }
+            action.run();
+        }, 600L);
+    }
+
+    private void restoreHomeAfterPausedSnapshot() {
+        pausedSnapshotRestoreScheduled = false;
+        if (isFinishing() || !pausedSnapshotShowing) return;
+        pausedSnapshotShowing = false;
+        ImageView snapshot = pausedSnapshotView;
+        pausedSnapshotView = null;
+        pausedSnapshotBitmap = null;
+        boolean restored = false;
+        if (root != null) {
+            try {
+                ViewParent parent = root.getParent();
+                if (parent instanceof ViewGroup) ((ViewGroup) parent).removeView(root);
+                setContentView(root);
+                getWindow().setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
+                restored = true;
+            } catch (Throwable ignored) {
+            }
+        }
+        if (snapshot != null) snapshot.setImageDrawable(null);
+        if (!restored) {
+            recreate();
+            return;
+        }
+        if (homeInitialized && !homePaused) doResumeWork();
     }
 
     private Bitmap decodeWallpaper(File file) {
@@ -4710,6 +4785,13 @@ public class LauncherActivity extends BaseActivity implements DesktopView.Host, 
             resumedBeforeInit = true;
             return;
         }
+        if (pausedSnapshotShowing) {
+            if (!pausedSnapshotRestoreScheduled) {
+                pausedSnapshotRestoreScheduled = true;
+                afterNextDraw(pausedSnapshotView, this::restoreHomeAfterPausedSnapshot);
+            }
+            return;
+        }
         doResumeWork();
     }
 
@@ -4748,7 +4830,6 @@ public class LauncherActivity extends BaseActivity implements DesktopView.Host, 
                 updateBarAppearance();
                 if (!drawerOpen) resumeWebWidgets();
                 startBackgroundIconPrefetch();
-                ensureKeepAliveService();
             }
         };
         if (root != null) root.postDelayed(resumeDeferred, 64L);
