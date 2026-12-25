@@ -40,21 +40,22 @@ public final class AppRepository {
         for (ResolveInfo ri : list) {
             if (ri == null || ri.activityInfo == null) continue;
             ComponentName cn = new ComponentName(ri.activityInfo.packageName, ri.activityInfo.name);
-            CharSequence label = ri.loadLabel(pm);
-            Drawable icon;
-            try {
-                icon = ri.activityInfo.loadIcon(pm);
-            } catch (Throwable e) {
-                icon = null;
+            CharSequence label = ri.nonLocalizedLabel;
+            if (label == null && ri.activityInfo != null) {
+                label = ri.activityInfo.nonLocalizedLabel;
             }
+            if (label == null) {
+                try {
+                    label = ri.loadLabel(pm);
+                } catch (Throwable ignored) {
+                    label = cn.getPackageName();
+                }
+            }
+            // Icons and install/update times are loaded lazily: loading every
+            // icon here made the home first frame and drawer opening noticeably
+            // slower on cold start or after a package scan.
             AppInfo appInfo = new AppInfo(label == null ? cn.getPackageName() : label.toString(),
-                    ri.activityInfo.packageName, cn, icon);
-            try {
-                android.content.pm.PackageInfo pi = pm.getPackageInfo(ri.activityInfo.packageName, 0);
-                appInfo.firstInstallTime = pi.firstInstallTime;
-                appInfo.lastUpdateTime = pi.lastUpdateTime;
-            } catch (Throwable ignored) {
-            }
+                    ri.activityInfo.packageName, cn, null);
             result.add(appInfo);
         }
         Collections.sort(result, new Comparator<AppInfo>() {
@@ -92,6 +93,22 @@ public final class AppRepository {
             if (pkg.equals(app.packageName)) return app;
         }
         return null;
+    }
+
+    public void hydrateTimes(Context context, List<AppInfo> list) {
+        if (context == null || list == null) return;
+        PackageManager pm = context.getPackageManager();
+        for (AppInfo a : list) {
+            if (a == null || a.timesLoaded || a.packageName == null) continue;
+            try {
+                android.content.pm.PackageInfo pi = pm.getPackageInfo(a.packageName, 0);
+                a.firstInstallTime = pi.firstInstallTime;
+                a.lastUpdateTime = pi.lastUpdateTime;
+            } catch (Throwable ignored) {
+                // Keep zero times; the app may have been removed.
+            }
+            a.timesLoaded = true;
+        }
     }
 
     public synchronized void invalidate() {

@@ -192,6 +192,7 @@ public class AiIconPackActivity extends BaseActivity {
     }
 
     private void selectRecent() {
+        AppRepository.get().hydrateTimes(this, apps);
         selectMatching(AppPresets::isRecent);
     }
 

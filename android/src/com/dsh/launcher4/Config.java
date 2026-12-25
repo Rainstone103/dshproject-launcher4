@@ -35,6 +35,7 @@ public class Config {
     public boolean swipeUpDrawer = true;         // swipe up to open app drawer
     public boolean drawerButtonDrawer = true;    // show/use dock drawer button
     public boolean allowSingleAppFolder = false; // keep normal folders with one app
+    public boolean webWidgetUnload = true; // unload off-page/background WebViews to save memory
     public boolean pendingGridReflow = false;    // re-snap desktop after grid change
     public boolean autoReflowOnGridChange = true;
     public boolean modeChosen = false;
@@ -191,6 +192,7 @@ public class Config {
                 config.drawerButtonDrawer = "drawer".equals(config.launcherMode);
             }
             config.allowSingleAppFolder = o.optBoolean("allowSingleAppFolder", false);
+            config.webWidgetUnload = o.optBoolean("webWidgetUnload", true);
             boolean hadAutoReflow = o.has("autoReflowOnGridChange");
             config.autoReflowOnGridChange = o.optBoolean("autoReflowOnGridChange", true);
             config.pendingGridReflow = o.optBoolean("pendingGridReflow", false);
@@ -303,6 +305,7 @@ public class Config {
             o.put("swipeUpDrawer", swipeUpDrawer);
             o.put("drawerButtonDrawer", drawerButtonDrawer);
             o.put("allowSingleAppFolder", allowSingleAppFolder);
+        o.put("webWidgetUnload", webWidgetUnload);
             o.put("pendingGridReflow", pendingGridReflow);
             o.put("autoReflowOnGridChange", autoReflowOnGridChange);
             o.put("modeChosen", modeChosen);

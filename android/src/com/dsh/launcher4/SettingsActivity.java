@@ -205,6 +205,13 @@ public class SettingsActivity extends BaseActivity {
                     config.allowSingleAppFolder = value;
                     persist();
                 });
+        addSwitch(desktop, "网页小组件省内存模式（默认开）",
+                "开启后：网页小组件不在当前页，或离开桌面 30 秒后，会销毁 WebView 只保留占位图；"
+                        + "回到该页 / 桌面时重建。关闭则 WebView 常驻，切换更顺滑但更占内存",
+                config.webWidgetUnload, value -> {
+                    config.webWidgetUnload = value;
+                    persist();
+                });
         addButton(desktop, "应用图标与长按菜单", v -> startActivity(new Intent(this, IconSettingsActivity.class)));
         addButton(desktop, "系统应用分身（Shizuku）…", v -> startActivity(new Intent(this, CloneAppsActivity.class)));
         if (android.os.Build.VERSION.SDK_INT >= 34) {

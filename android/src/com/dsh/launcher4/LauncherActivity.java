@@ -167,6 +167,10 @@ public class LauncherActivity extends BaseActivity implements DesktopView.Host, 
     private long appliedSaveToken;
     private int savedHomePage = 0;
     private boolean restoringHomePage = true;
+    private Runnable resumeDeferred;
+    private final Handler webMemoryHandler = new Handler(Looper.getMainLooper());
+    private Runnable backgroundWebUnload;
+    private boolean homePaused;
     private boolean compact;
     private int dockIconSize;
     private int drawerIconSize;
@@ -233,6 +237,7 @@ public class LauncherActivity extends BaseActivity implements DesktopView.Host, 
             appliedSaveToken = Config.saveToken();
         }
         wasDefaultHome = Config.isDefaultHome(this);
+        SystemSettingsAlias.apply(this, config);
         compact = Device.isRound(this) || Device.widthDp(this) < 260;
 
         if ("single".equals(config.launcherMode)) {
@@ -325,14 +330,31 @@ public class LauncherActivity extends BaseActivity implements DesktopView.Host, 
         for (int i = 0; i < workspace.getChildCount(); i++) {
             View child = workspace.getChildAt(i);
             if (child instanceof WebWidgetFrame) {
-                WebView web = ((WebWidgetFrame) child).getWebView();
-                if (web != null) {
-                    try {
-                        web.resumeTimers();
-                        web.onResume();
-                    } catch (Throwable ignored) {}
+                ((WebWidgetFrame) child).onHomeResumed();
+            }
+        }
+    }
+
+    private void scheduleBackgroundWebUnload() {
+        cancelBackgroundWebUnload();
+        if (config == null || !config.webWidgetUnload || workspace == null) return;
+        backgroundWebUnload = () -> {
+            backgroundWebUnload = null;
+            if (!homePaused || isFinishing() || workspace == null) return;
+            for (int i = 0; i < workspace.getChildCount(); i++) {
+                View child = workspace.getChildAt(i);
+                if (child instanceof WebWidgetFrame) {
+                    ((WebWidgetFrame) child).suspendForMemory();
                 }
             }
+        };
+        webMemoryHandler.postDelayed(backgroundWebUnload, 30000L);
+    }
+
+    private void cancelBackgroundWebUnload() {
+        if (backgroundWebUnload != null) {
+            webMemoryHandler.removeCallbacks(backgroundWebUnload);
+            backgroundWebUnload = null;
         }
     }
 
@@ -675,6 +697,14 @@ public class LauncherActivity extends BaseActivity implements DesktopView.Host, 
         }
     }
 
+    private void ensureAppIcon(AppInfo app) {
+        if (app == null || app.icon != null || app.component == null) return;
+        try {
+            app.icon = getPackageManager().getActivityIcon(app.component);
+        } catch (Throwable ignored) {
+        }
+    }
+
     private AppInfo appInfoForItem(Config.Item item) {
         ComponentName cn = ComponentName.unflattenFromString(item.component);
         AppInfo main = AppRepository.get().find(this, cn);
@@ -684,6 +714,7 @@ public class LauncherActivity extends BaseActivity implements DesktopView.Host, 
                 main.packageName, main.component, main.icon);
         clone.firstInstallTime = main.firstInstallTime;
         clone.lastUpdateTime = main.lastUpdateTime;
+        clone.timesLoaded = main.timesLoaded;
         clone.userId = item.userId;
         return clone;
     }
@@ -744,8 +775,9 @@ public class LauncherActivity extends BaseActivity implements DesktopView.Host, 
             if (item.h <= 0) item.h = def.heightDp;
             File entry = plugin.widgetEntryFile(def);
             if (entry == null) return null;
-            WebView webView = WebHostView.create(this, plugin, entry, true, null);
-            return new WebWidgetFrame(this, webView, plugin, def, item, workspace, this);
+            WebView webView = config.webWidgetUnload ? null
+                    : WebHostView.create(this, plugin, entry, true, null);
+            return new WebWidgetFrame(this, webView, plugin, def, config, item, workspace, this);
         }
         return null;
     }
@@ -1116,6 +1148,7 @@ public class LauncherActivity extends BaseActivity implements DesktopView.Host, 
 
     private void sortDrawerApps(List<AppInfo> apps) {
         final boolean byInstall = "install".equals(config.appSortMode);
+        if (byInstall) AppRepository.get().hydrateTimes(this, apps);
         final boolean desc = config.appSortDescending;
         final Collator collator = Collator.getInstance(Locale.getDefault());
         Collections.sort(apps, (a, b) -> {
@@ -2046,13 +2079,7 @@ public class LauncherActivity extends BaseActivity implements DesktopView.Host, 
 
     private void destroyItemView(View view) {
         if (view instanceof WebWidgetFrame) {
-            WebView web = ((WebWidgetFrame) view).getWebView();
-            if (web != null) {
-                try {
-                    web.loadUrl("about:blank");
-                    web.destroy();
-                } catch (Throwable ignored) {}
-            }
+            ((WebWidgetFrame) view).destroyWebView();
         }
     }
 
@@ -2265,6 +2292,7 @@ public class LauncherActivity extends BaseActivity implements DesktopView.Host, 
                                final Config.Item folder, final int context,
                                final View anchor) {
         if (app == null) return;
+        ensureAppIcon(app);
         final ComponentName cn = ComponentName.unflattenFromString(app.key());
         if (cn == null) return;
         final boolean clone = app.userId != 0;
@@ -3544,6 +3572,7 @@ public class LauncherActivity extends BaseActivity implements DesktopView.Host, 
             actions.add(() -> startShortcut(cn, sc, anchor));
         }
         AppInfo app = AppRepository.get().find(this, cn);
+        if (app != null) ensureAppIcon(app);
         showLauncherMenu(title + " · 第三方选单", app == null ? null : app.icon, labels, actions);
     }
 
@@ -4457,6 +4486,8 @@ public class LauncherActivity extends BaseActivity implements DesktopView.Host, 
     @Override
     protected void onResume() {
         super.onResume();
+        homePaused = false;
+        cancelBackgroundWebUnload();
         // SettingsActivity saves through its own Config object. A process-wide
         // save token avoids reading config.json on every return from another
         // app, while still catching settings changes immediately.
@@ -4469,38 +4500,64 @@ public class LauncherActivity extends BaseActivity implements DesktopView.Host, 
                 return;
             }
         }
-        SystemSettingsAlias.apply(this, config);
-        HomeRole.repairIfBrokenHome(this);
-        boolean nowDefault = Config.isDefaultHome(this);
-        if (nowDefault != wasDefaultHome) {
-            wasDefaultHome = nowDefault;
-            recreate();
-            return;
-        }
-        if (appsDirty) handleAppsDirty();
         updateDate();
-        updateDefaultBanner();
-        updateBarAppearance();
-        if (!drawerOpen) {
-            // Let the home frame (icons/wallpaper) draw before resuming any
-            // embedded WebViews; this avoids a blank frame after returning
-            // from another app.
-            if (root != null) root.post(this::resumeWebWidgets);
-            else resumeWebWidgets();
-        }
-        if (defaultBanner != null) defaultBanner.setVisibility(
-                (!compact && !nowDefault) ? View.VISIBLE : View.GONE);
+        // These checks involve binder calls (package/role manager, wallpaper
+        // colors) and, in the case of WebViews, framework work. Run them after
+        // the home frame so returning from an app shows the native views first.
+        if (resumeDeferred != null && root != null) root.removeCallbacks(resumeDeferred);
+        resumeDeferred = new Runnable() {
+            @Override
+            public void run() {
+                resumeDeferred = null;
+                if (isFinishing() || root == null) return;
+                HomeRole.repairIfBrokenHome(LauncherActivity.this);
+                boolean nowDefault = Config.isDefaultHome(LauncherActivity.this);
+                if (nowDefault != wasDefaultHome) {
+                    wasDefaultHome = nowDefault;
+                    recreate();
+                    return;
+                }
+                if (appsDirty) handleAppsDirty();
+                updateDefaultBanner();
+                updateBarAppearance();
+                if (!drawerOpen) resumeWebWidgets();
+            }
+        };
+        if (root != null) root.postDelayed(resumeDeferred, 64L);
+        else resumeDeferred.run();
     }
 
     @Override
     protected void onPause() {
+        homePaused = true;
+        if (root != null && resumeDeferred != null) {
+            root.removeCallbacks(resumeDeferred);
+            resumeDeferred = null;
+        }
         dismissFolderDialog();
         pauseWebWidgets();
+        scheduleBackgroundWebUnload();
         super.onPause();
     }
 
     @Override
+    public void onTrimMemory(int level) {
+        super.onTrimMemory(level);
+        if (config != null && config.webWidgetUnload
+                && level >= android.content.ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN
+                && workspace != null) {
+            for (int i = 0; i < workspace.getChildCount(); i++) {
+                View child = workspace.getChildAt(i);
+                if (child instanceof WebWidgetFrame) {
+                    ((WebWidgetFrame) child).suspendForMemory();
+                }
+            }
+        }
+    }
+
+    @Override
     protected void onDestroy() {
+        cancelBackgroundWebUnload();
         dismissFolderDialog();
         try { unregisterReceiver(packageReceiver); } catch (Throwable ignored) {}
         if (workspace != null) {

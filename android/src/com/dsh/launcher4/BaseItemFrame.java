@@ -23,6 +23,7 @@ public abstract class BaseItemFrame extends FrameLayout implements EditModeAware
     private final LinearLayout header;
     private final View resizeHandle;
     private final TextView dragHandle;
+    private View baseContentView;
     private boolean resizing;
     private float resizeDownX;
     private float resizeDownY;
@@ -307,7 +308,24 @@ public abstract class BaseItemFrame extends FrameLayout implements EditModeAware
     protected void setContent(View content) {
         if (content == null) return;
         content.setLayoutParams(new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
+        baseContentView = content;
         addView(content, 0);
+    }
+
+    /** Replaces the widget body while keeping edit-mode chrome and badges. */
+    protected void replaceContent(View content) {
+        if (content == null) return;
+        int index = baseContentView == null ? 0 : indexOfChild(baseContentView);
+        if (baseContentView != null && baseContentView.getParent() == this) {
+            removeView(baseContentView);
+        }
+        content.setLayoutParams(new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
+        baseContentView = content;
+        addView(content, Math.max(0, Math.min(index, getChildCount())));
+    }
+
+    protected View getContent() {
+        return baseContentView;
     }
 
     @Override

@@ -1,34 +1,58 @@
 package com.dsh.launcher4;
 
+import android.app.Activity;
 import android.content.Context;
+import android.graphics.Bitmap;
+import android.graphics.Canvas;
 import android.graphics.Typeface;
+import android.os.Handler;
+import android.os.Looper;
 import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.webkit.WebView;
+import android.widget.ImageView;
+import android.widget.LinearLayout;
 import android.widget.TextView;
 
+import java.io.File;
+
 public class WebWidgetFrame extends BaseItemFrame {
-    private final WebView webView;
+    private static final long INITIAL_LOAD_DELAY_MS = 120L;
+    private static final long OFF_PAGE_DELAY_MS = 250L;
     private final PluginInfo plugin;
     private final PluginInfo.WidgetDef widget;
+    private final Config config;
+    private final Activity activity;
     private final TextView enterBadge;
     private final TextView exitBadge;
+    private final Handler handler = new Handler(Looper.getMainLooper());
+    private WebView webView;
     private boolean interactive;
     private boolean editMode;
+    private boolean suspended;
+    private boolean initialized;
+    private Runnable suspendTask;
+    private Runnable loadTask;
 
     public WebWidgetFrame(Context context, WebView webView, PluginInfo plugin,
-                          PluginInfo.WidgetDef widget, Config.Item item,
+                          PluginInfo.WidgetDef widget, Config config, Config.Item item,
                           DesktopView desktop, FrameHost host) {
         super(context, item, desktop, host);
         this.webView = webView;
         this.plugin = plugin;
         this.widget = widget;
-        setContent(webView);
-        webView.setLongClickable(true);
-        webView.setOnTouchListener((v, event) ->
-                editMode || !interactive || event.getActionMasked() == MotionEvent.ACTION_CANCEL);
+        this.config = config;
+        this.activity = context instanceof Activity ? (Activity) context : null;
+        if (webView != null) {
+            bindWebView(webView);
+            setContent(webView);
+            suspended = false;
+        } else {
+            suspended = true;
+            setContent(makePlaceholder(null));
+        }
 
         enterBadge = makeBadge("点击进入交互");
         enterBadge.setOnClickListener(v -> setInteractive(true));
@@ -40,8 +64,157 @@ public class WebWidgetFrame extends BaseItemFrame {
         FrameLayoutParams exitLp = badgeParams();
         addView(exitBadge, 2, exitLp);
 
+        initialized = true;
         setEditMode(desktop != null && desktop.isEditMode());
         updateInteractionUi();
+        if (webView == null && config != null && config.webWidgetUnload) {
+            scheduleLoad();
+        }
+    }
+
+    private void bindWebView(WebView web) {
+        web.setLongClickable(true);
+        web.setOnTouchListener((v, event) ->
+                editMode || !interactive || event.getActionMasked() == MotionEvent.ACTION_CANCEL);
+    }
+
+    private void scheduleLoad() {
+        if (loadTask != null) handler.removeCallbacks(loadTask);
+        loadTask = () -> {
+            loadTask = null;
+            if (!initialized || webView != null || !isShown()) return;
+            ensureWebView();
+        };
+        handler.postDelayed(loadTask, INITIAL_LOAD_DELAY_MS);
+    }
+
+    private void scheduleSuspend() {
+        if (config == null || !config.webWidgetUnload || webView == null) return;
+        if (suspendTask != null) handler.removeCallbacks(suspendTask);
+        suspendTask = () -> {
+            suspendTask = null;
+            if (webView != null && getVisibility() != VISIBLE) suspendForMemory();
+        };
+        handler.postDelayed(suspendTask, OFF_PAGE_DELAY_MS);
+    }
+
+    private void cancelSuspend() {
+        if (suspendTask != null) handler.removeCallbacks(suspendTask);
+        suspendTask = null;
+    }
+
+    @Override
+    protected void onVisibilityChanged(View changedView, int visibility) {
+        super.onVisibilityChanged(changedView, visibility);
+        if (!initialized || changedView != this || config == null || !config.webWidgetUnload) return;
+        if (visibility == VISIBLE) {
+            cancelSuspend();
+            if (webView == null) scheduleLoad();
+            else {
+                try {
+                    webView.onResume();
+                    webView.resumeTimers();
+                } catch (Throwable ignored) {}
+            }
+        } else if (visibility == GONE && webView != null) {
+            try {
+                webView.onPause();
+                webView.pauseTimers();
+            } catch (Throwable ignored) {}
+            scheduleSuspend();
+        }
+    }
+
+    /** Destroys the WebView and keeps a snapshot (or a text card) as placeholder. */
+    public void suspendForMemory() {
+        if (!initialized || webView == null) return;
+        cancelSuspend();
+        Bitmap shot = captureSnapshot();
+        WebView old = webView;
+        webView = null;
+        suspended = true;
+        interactive = false;
+        replaceContent(makePlaceholder(shot));
+        updateInteractionUi();
+        try {
+            old.stopLoading();
+            old.loadUrl("about:blank");
+            old.onPause();
+            old.destroy();
+        } catch (Throwable ignored) {}
+    }
+
+    /** Rebuilds the WebView after returning to the page / home. */
+    public void ensureWebView() {
+        if (webView != null || !initialized) return;
+        if (activity == null || plugin == null || widget == null) return;
+        try {
+            File entry = plugin.widgetEntryFile(widget);
+            if (entry == null) return;
+            WebView web = WebHostView.create(activity, plugin, entry, true, null);
+            webView = web;
+            suspended = false;
+            bindWebView(web);
+            replaceContent(web);
+            interactive = false;
+            updateInteractionUi();
+            try {
+                web.onResume();
+                web.resumeTimers();
+            } catch (Throwable ignored) {}
+        } catch (Throwable ignored) {
+            webView = null;
+            suspended = true;
+        }
+    }
+
+    private Bitmap captureSnapshot() {
+        try {
+            WebView web = webView;
+            if (web == null || web.getWidth() <= 0 || web.getHeight() <= 0) return null;
+            Bitmap bmp = Bitmap.createBitmap(web.getWidth(), web.getHeight(),
+                    Bitmap.Config.ARGB_8888);
+            Canvas canvas = new Canvas(bmp);
+            web.draw(canvas);
+            return bmp;
+        } catch (Throwable e) {
+            return null;
+        }
+    }
+
+    private View makePlaceholder(Bitmap screenshot) {
+        if (screenshot != null) {
+            ImageView image = new ImageView(getContext());
+            image.setScaleType(ImageView.ScaleType.CENTER_CROP);
+            image.setImageBitmap(screenshot);
+            image.setClickable(true);
+            image.setOnClickListener(v -> ensureWebView());
+            image.setContentDescription("网页小组件已休眠，点击恢复");
+            return image;
+        }
+        LinearLayout box = new LinearLayout(getContext());
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setGravity(Gravity.CENTER);
+        box.setPadding(Ui.dp(getContext(), 10), Ui.dp(getContext(), 8),
+                Ui.dp(getContext(), 10), Ui.dp(getContext(), 8));
+        box.setBackground(Ui.shape(0x66101014, Ui.dp(getContext(), 16)));
+        box.setClickable(true);
+        box.setOnClickListener(v -> ensureWebView());
+        TextView title = new TextView(getContext());
+        title.setText("网页小组件已休眠");
+        title.setTextSize(13);
+        title.setTextColor(0xFFFFFFFF);
+        title.setTypeface(Typeface.DEFAULT_BOLD);
+        title.setGravity(Gravity.CENTER);
+        box.addView(title);
+        TextView sub = new TextView(getContext());
+        sub.setText((plugin == null ? "" : plugin.name + " · ")
+                + (widget == null ? "" : widget.name) + "\n点击恢复");
+        sub.setTextSize(10);
+        sub.setTextColor(0xCCFFFFFF);
+        sub.setGravity(Gravity.CENTER);
+        box.addView(sub);
+        return box;
     }
 
     private static class FrameLayoutParams extends android.widget.FrameLayout.LayoutParams {
@@ -76,15 +249,16 @@ public class WebWidgetFrame extends BaseItemFrame {
     }
 
     private void updateInteractionUi() {
-        enterBadge.setVisibility(editMode || interactive ? View.GONE : View.VISIBLE);
-        exitBadge.setVisibility(editMode || !interactive ? View.GONE : View.VISIBLE);
+        enterBadge.setVisibility(editMode || interactive || suspended ? View.GONE : View.VISIBLE);
+        exitBadge.setVisibility(editMode || !interactive || suspended ? View.GONE : View.VISIBLE);
     }
 
     public void setInteractive(boolean value) {
         if (editMode && value) return;
+        if (webView == null && value) return;
         interactive = value;
         updateInteractionUi();
-        if (interactive) {
+        if (interactive && webView != null) {
             webView.requestFocus();
         }
     }
@@ -116,5 +290,53 @@ public class WebWidgetFrame extends BaseItemFrame {
 
     public PluginInfo.WidgetDef getWidget() {
         return widget;
+    }
+
+    public boolean isSuspended() {
+        return suspended;
+    }
+
+    /** Called when the launcher comes back; rebuild only if this widget is on the current page. */
+    public void onHomeResumed() {
+        if (config == null) return;
+        boolean currentPage = desktop == null || item.page == desktop.getCurrentPage();
+        if (!config.webWidgetUnload) {
+            if (webView != null) {
+                try {
+                    webView.resumeTimers();
+                    webView.onResume();
+                } catch (Throwable ignored) {}
+            }
+            return;
+        }
+        if (!currentPage) return;
+        if (webView == null) ensureWebView();
+        else {
+            try {
+                webView.resumeTimers();
+                webView.onResume();
+            } catch (Throwable ignored) {}
+        }
+    }
+
+    public void destroyWebView() {
+        cancelSuspend();
+        if (loadTask != null) handler.removeCallbacks(loadTask);
+        loadTask = null;
+        WebView web = webView;
+        webView = null;
+        if (web != null) {
+            try {
+                web.loadUrl("about:blank");
+                web.destroy();
+            } catch (Throwable ignored) {}
+        }
+    }
+
+    @Override
+    protected void onDetachedFromWindow() {
+        handler.removeCallbacksAndMessages(null);
+        destroyWebView();
+        super.onDetachedFromWindow();
     }
 }
