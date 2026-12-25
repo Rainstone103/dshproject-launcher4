@@ -1919,6 +1919,14 @@ public class LauncherActivity extends BaseActivity implements DesktopView.Host, 
             BitmapDrawable drawable = new BitmapDrawable(getResources(), bmp);
             drawable.setGravity(Gravity.FILL);
             getWindow().setBackgroundDrawable(drawable);
+            // Also show it as a real content view. Window backgrounds are not
+            // always drawn before the activity has a content view, while this
+            // frame is guaranteed to be the first thing the system renders.
+            ImageView snapshot = new ImageView(this);
+            snapshot.setScaleType(ImageView.ScaleType.FIT_XY);
+            snapshot.setImageBitmap(bmp);
+            setContentView(snapshot, new ViewGroup.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
             showingLastFrame = true;
             return true;
         } catch (Throwable e) {
