@@ -229,7 +229,8 @@ public class SettingsActivity extends BaseActivity {
                 });
         addSwitch(desktop, "桌面模式动画时长 0.01（默认开）",
                 "Launcher4 为默认桌面时，用 Shizuku 把系统“动画程序时长缩放”改成 0.01；"
-                        + "从本应用切换桌面会先还原，从系统设置撤销会在角色变化时还原；关闭立即还原",
+                        + "从本应用切换桌面、打开系统默认桌面设置前会先还原；检测到已不是默认桌面时也会还原；"
+                        + "关闭立即还原；桌面状态下不会因监听而触发还原",
                 config.animatorScale001, value -> {
                     config.animatorScale001 = value;
                     persist();

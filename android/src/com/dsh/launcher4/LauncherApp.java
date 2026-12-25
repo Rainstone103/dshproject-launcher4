@@ -28,7 +28,12 @@ public class LauncherApp extends Application {
             BroadcastReceiver receiver = new BroadcastReceiver() {
                 @Override
                 public void onReceive(Context context, Intent intent) {
-                    syncAnimatorScale();
+                    // This listener only starts the 0.01 tuning when Launcher4
+                    // becomes the home app. It must not trigger restoration.
+                    Config cfg = Config.load(LauncherApp.this);
+                    if (cfg.animatorScale001 && Config.isDefaultHome(LauncherApp.this)) {
+                        AnimatorScaleTuner.ensureApplied(LauncherApp.this);
+                    }
                 }
             };
             IntentFilter filter = new IntentFilter(ACTION_PREFERRED_ACTIVITY_CHANGED);
