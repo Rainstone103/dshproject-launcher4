@@ -1,6 +1,7 @@
 package com.dsh.launcher4;
 
 import android.app.Activity;
+import android.app.ActivityManager;
 import android.app.AlertDialog;
 import android.app.Dialog;
 import android.app.WallpaperManager;
@@ -32,6 +33,7 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.os.IBinder;
 import android.os.Looper;
+import android.os.PowerManager;
 import android.os.UserHandle;
 import android.provider.DocumentsContract;
 import android.provider.MediaStore;
@@ -248,9 +250,9 @@ public class LauncherActivity extends BaseActivity implements DesktopView.Host, 
         super.onCreate(savedInstanceState);
         readSavedHomePage(savedInstanceState);
         if (showLastFrameSnapshot() && snapshotInitialView != null) {
-            // The snapshot must be drawn once before the heavy view tree is
-            // built. A fixed delay can fire before the first real frame.
-            afterNextDraw(snapshotInitialView, () -> initializeHome(savedInstanceState));
+            // Show the snapshot first, animate it in, then build the heavy view tree.
+            afterNextDraw(snapshotInitialView, () -> animateSnapshotIn(snapshotInitialView,
+                    () -> initializeHome(savedInstanceState)));
         } else {
             initializeHome(savedInstanceState);
         }
@@ -386,18 +388,40 @@ public class LauncherActivity extends BaseActivity implements DesktopView.Host, 
         }
     }
 
+    private boolean hasWebWidgets() {
+        if (workspace == null) return false;
+        for (int i = 0; i < workspace.getChildCount(); i++) {
+            View child = workspace.getChildAt(i);
+            if (child instanceof WebWidgetFrame
+                    && ((WebWidgetFrame) child).getWebView() != null) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private void suspendWebWidgetsForMemory() {
+        if (workspace == null) return;
+        for (int i = 0; i < workspace.getChildCount(); i++) {
+            View child = workspace.getChildAt(i);
+            if (child instanceof WebWidgetFrame) {
+                ((WebWidgetFrame) child).suspendForMemory();
+            }
+        }
+    }
+
     private void scheduleBackgroundWebUnload() {
         cancelBackgroundWebUnload();
         if (config == null || !config.webWidgetUnload || workspace == null) return;
+        if (!hasWebWidgets()) return;
+        if (shouldThrottleBackground()) {
+            suspendWebWidgetsForMemory();
+            return;
+        }
         backgroundWebUnload = () -> {
             backgroundWebUnload = null;
             if (!homePaused || isFinishing() || workspace == null) return;
-            for (int i = 0; i < workspace.getChildCount(); i++) {
-                View child = workspace.getChildAt(i);
-                if (child instanceof WebWidgetFrame) {
-                    ((WebWidgetFrame) child).suspendForMemory();
-                }
-            }
+            suspendWebWidgetsForMemory();
         };
         webMemoryHandler.postDelayed(backgroundWebUnload, 30000L);
     }
@@ -750,6 +774,7 @@ public class LauncherActivity extends BaseActivity implements DesktopView.Host, 
 
     private void startBackgroundIconPrefetch() {
         if (iconPrefetchStarted || iconPrefetchCancelled || isFinishing()) return;
+        if (shouldThrottleBackground()) return;
         iconPrefetchStarted = true;
         final Context appContext = getApplicationContext();
         final Config cfg = config;
@@ -787,12 +812,14 @@ public class LauncherActivity extends BaseActivity implements DesktopView.Host, 
         }
         new Thread(() -> {
             android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND);
+            if (shouldThrottleBackground()) return;
             // 1) Other home pages nearest-first: previous, next, previous-1, next+1...
             for (String key : pageAppKeys) {
                 if (iconPrefetchCancelled) return;
                 AppInfo app = byKey.get(key);
                 if (app != null) prefetchHomeIcon(appContext, app, homeSize, cfg);
             }
+            if (shouldThrottleBackground()) return;
             // 2) App drawer icons, then raw icons for the rest.
             for (AppInfo app : list) {
                 if (iconPrefetchCancelled) return;
@@ -1925,15 +1952,13 @@ public class LauncherActivity extends BaseActivity implements DesktopView.Host, 
                 return false;
             }
             getWindow().addFlags(WindowManager.LayoutParams.FLAG_SHOW_WALLPAPER);
-            BitmapDrawable drawable = new BitmapDrawable(getResources(), bmp);
-            drawable.setGravity(Gravity.FILL);
-            getWindow().setBackgroundDrawable(drawable);
-            // Also show it as a real content view. Window backgrounds are not
-            // always drawn before the activity has a content view, while this
-            // frame is guaranteed to be the first thing the system renders.
+            getWindow().setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
             ImageView snapshot = new ImageView(this);
             snapshot.setScaleType(ImageView.ScaleType.FIT_XY);
             snapshot.setImageBitmap(bmp);
+            snapshot.setScaleX(0.94f);
+            snapshot.setScaleY(0.94f);
+            snapshot.setAlpha(0.85f);
             setContentView(snapshot, new ViewGroup.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
             snapshotInitialView = snapshot;
@@ -1959,19 +1984,29 @@ public class LauncherActivity extends BaseActivity implements DesktopView.Host, 
             return;
         }
         final int snapshotPage = workspace == null ? 0 : workspace.getCurrentPage();
-        // Replace the heavy home view tree while paused. On return the window's
-        // first frame is only this ImageView, then the real view is restored.
+        // Cover the heavy home view with the snapshot while paused, but keep the
+        // real view attached so WebViews keep their state. The root is hidden
+        // (not detached) so the first frame only needs to draw this ImageView.
         try {
-            ImageView snapshot = new ImageView(this);
-            snapshot.setScaleType(ImageView.ScaleType.FIT_XY);
-            snapshot.setImageBitmap(bmp);
-            setContentView(snapshot, new ViewGroup.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-            pausedSnapshotView = snapshot;
-            pausedSnapshotBitmap = bmp;
-            pausedSnapshotShowing = true;
+            ViewParent rootParent = root.getParent();
+            if (rootParent instanceof ViewGroup) {
+                ImageView snapshot = new ImageView(this);
+                snapshot.setScaleType(ImageView.ScaleType.FIT_XY);
+                snapshot.setImageBitmap(bmp);
+                snapshot.setScaleX(0.94f);
+                snapshot.setScaleY(0.94f);
+                snapshot.setAlpha(0.85f);
+                snapshot.setClickable(true);
+                ((ViewGroup) rootParent).addView(snapshot, new ViewGroup.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+                root.setVisibility(View.INVISIBLE);
+                pausedSnapshotView = snapshot;
+                pausedSnapshotBitmap = bmp;
+                pausedSnapshotShowing = true;
+            }
         } catch (Throwable ignored) {
         }
+        if (shouldThrottleBackground()) return;
         final File file = new File(DataStore.root(this), HOME_SNAPSHOT_FILE);
         final File tmp = new File(file.getAbsolutePath() + ".tmp");
         new Thread(() -> {
@@ -2032,9 +2067,39 @@ public class LauncherActivity extends BaseActivity implements DesktopView.Host, 
         }, 600L);
     }
 
+    private void animateSnapshotIn(final ImageView snapshot, final Runnable after) {
+        if (snapshot == null) {
+            after.run();
+            return;
+        }
+        snapshot.animate().cancel();
+        snapshot.animate().scaleX(1f).scaleY(1f).alpha(1f)
+                .setDuration(180L)
+                .setInterpolator(new DecelerateInterpolator(1.5f))
+                .withEndAction(after)
+                .start();
+    }
+
+    private boolean shouldThrottleBackground() {
+        if (config != null && config.powerSave) return true;
+        try {
+            PowerManager pm = (PowerManager) getSystemService(POWER_SERVICE);
+            if (pm != null && pm.isPowerSaveMode()) return true;
+            ActivityManager am = (ActivityManager) getSystemService(ACTIVITY_SERVICE);
+            if (am == null) return false;
+            if (am.isLowRamDevice()) return true;
+            ActivityManager.MemoryInfo info = new ActivityManager.MemoryInfo();
+            am.getMemoryInfo(info);
+            return info.lowMemory;
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
     private void restoreHomeAfterPausedSnapshot() {
         pausedSnapshotRestoreScheduled = false;
         if (isFinishing() || !pausedSnapshotShowing) return;
+        if (homePaused) return;
         pausedSnapshotShowing = false;
         ImageView snapshot = pausedSnapshotView;
         pausedSnapshotView = null;
@@ -2043,10 +2108,12 @@ public class LauncherActivity extends BaseActivity implements DesktopView.Host, 
         if (root != null) {
             try {
                 ViewParent parent = root.getParent();
-                if (parent instanceof ViewGroup) ((ViewGroup) parent).removeView(root);
-                setContentView(root);
-                getWindow().setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
-                restored = true;
+                if (parent instanceof ViewGroup) {
+                    if (snapshot != null) ((ViewGroup) parent).removeView(snapshot);
+                    root.setVisibility(View.VISIBLE);
+                    getWindow().setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
+                    restored = true;
+                }
             } catch (Throwable ignored) {
             }
         }
@@ -4788,7 +4855,8 @@ public class LauncherActivity extends BaseActivity implements DesktopView.Host, 
         if (pausedSnapshotShowing) {
             if (!pausedSnapshotRestoreScheduled) {
                 pausedSnapshotRestoreScheduled = true;
-                afterNextDraw(pausedSnapshotView, this::restoreHomeAfterPausedSnapshot);
+                afterNextDraw(pausedSnapshotView, () -> animateSnapshotIn(pausedSnapshotView,
+                        this::restoreHomeAfterPausedSnapshot));
             }
             return;
         }
@@ -4839,6 +4907,15 @@ public class LauncherActivity extends BaseActivity implements DesktopView.Host, 
     @Override
     protected void onPause() {
         homePaused = true;
+        if (pausedSnapshotShowing) {
+            pausedSnapshotRestoreScheduled = false;
+            if (pausedSnapshotView != null) {
+                pausedSnapshotView.animate().cancel();
+                pausedSnapshotView.setScaleX(0.94f);
+                pausedSnapshotView.setScaleY(0.94f);
+                pausedSnapshotView.setAlpha(0.85f);
+            }
+        }
         if (homeInitialized) captureHomeSnapshot();
         if (root != null && resumeDeferred != null) {
             root.removeCallbacks(resumeDeferred);
@@ -4854,14 +4931,8 @@ public class LauncherActivity extends BaseActivity implements DesktopView.Host, 
     public void onTrimMemory(int level) {
         super.onTrimMemory(level);
         if (config != null && config.webWidgetUnload
-                && level >= android.content.ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN
-                && workspace != null) {
-            for (int i = 0; i < workspace.getChildCount(); i++) {
-                View child = workspace.getChildAt(i);
-                if (child instanceof WebWidgetFrame) {
-                    ((WebWidgetFrame) child).suspendForMemory();
-                }
-            }
+                && level >= android.content.ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN) {
+            suspendWebWidgetsForMemory();
         }
     }
 

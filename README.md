@@ -1,8 +1,8 @@
 # Launcher4
 
 - 包名：`com.dsh.launcher4`
-- 版本：0.12.12（versionCode 27，已构建）
-- APK：`dist/Launcher4-v0.12.12.apk`；发布资产见 GitHub Releases（v0.12.0、v0.12.5、v0.12.10；0.12.11–0.12.12 尚未单独发布）
+- 版本：0.12.13（versionCode 28，已构建）
+- APK：`dist/Launcher4-v0.12.13.apk`；发布资产见 GitHub Releases（v0.12.0、v0.12.5、v0.12.10；0.12.11–0.12.13 尚未单独发布）
 - 签名：作者本地 keystore（仓库不包含私钥）
 - 数据目录：`/sdcard/Android/data/com.dsh.launcher4/files/`
 - 许可证：MITNC-1.0（MIT + NO CLAUDE，12 月 19 日版本，见 `LICENSE`）
@@ -83,7 +83,7 @@
 ## 省电与体积
 
 - APK 约 264 KB（0.12.0）；内置示例插件不自动安装，插件目录为空时不会创建 WebView。内置音乐/视频播放器直接使用系统 MediaPlayer/VideoView，不引入 ExoPlayer/FFmpeg 等大体积依赖
-- 没有常驻服务；没有周期轮询；不靠 Handler 每分钟唤醒；日期用系统广播更新
+- 没有常驻服务；没有周期轮询；不靠 Handler 每分钟唤醒；日期用系统广播更新；系统省电/低内存时停图标预加载和缓存写盘
 - 应用不在前台或抽屉打开时，WebView 会 pause/暂停计时器
 - 窗口/壁纸手动选择的图片会按屏幕尺寸采样解码，不保留原图到内存
 - 不自动下载任何资源
@@ -186,9 +186,10 @@ cd android && ./build.sh
 - 0.12.10：最后 1 帧缓存同时作为真实 `ImageView` 内容 View 显示（不再只依赖 Android 窗口背景，避免有些机型/时机窗口背景不绘制导致仍只看到壁纸）；首帧显示缓存，完整首页加载完成后用真实首页 View 替换。
 - 0.12.11：实验性地加入前台常驻服务，但实测对返回空白没有改善，且被系统提示耗电，0.12.12 已移除。
 - 0.12.12：移除前台常驻服务，停止后台保活耗电；改为在 `onPause` 时把首页窗口内容临时换成一个轻量的最后 1 帧 `ImageView`，返回时先保证该帧真正绘制一帧，再把真实首页 View 挂回去；进程被杀重启时的缓存图也改成等第一帧真正画出后才构建完整页面，避免固定 48ms 延迟在首帧前就撤掉缓存。
+- 0.12.13：最后帧首次显示时加 180ms 回场动效（原生系统桌面动画属 ColorOS 私有转场，无 root/ LSPosed 的第三方桌面调不到，这是应用内替代动效）；新增“省电模式”开关，系统省电/低内存时自动按省电处理：不后台预加载图标、不写最后帧缓存盘、网页小组件离开即释放；没有网页小组件时不挂 30 秒卸载计时器。
 - 已知限制：插件在普通 Android launcher 上的标准 AppWidget 双模式尚未完成。
 
 ## 许可证与发布
 
 - 许可证：**MITNC-1.0（MIT + NO CLAUDE）**，见 `LICENSE`。它是 source-available 许可证，不是 OSI 认证的开源许可证；Anthropic, PBC 及其关联方不在授权范围内。许可证原文参考 https://github.com/the-shop/mitnc/blob/v1.1/versions/MITNC-1.0/LICENSE 。
-- 发布节奏：每累计 5 个小版本发布一次 GitHub Release。v0.12.0、v0.12.5、v0.12.10 已发布；0.12.11 起重新累计 5 个小版本，再发下一个 Release（当前 2/5）。
+- 发布节奏：每累计 5 个小版本发布一次 GitHub Release。v0.12.0、v0.12.5、v0.12.10 已发布；0.12.11 起重新累计 5 个小版本，再发下一个 Release（当前 3/5）。

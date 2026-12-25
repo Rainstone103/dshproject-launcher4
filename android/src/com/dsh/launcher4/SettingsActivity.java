@@ -212,6 +212,13 @@ public class SettingsActivity extends BaseActivity {
                     config.webWidgetUnload = value;
                     persist();
                 });
+        addSwitch(desktop, "省电模式（默认关）",
+                "开启后：不做后台图标预加载、不在离开桌面时写最后帧缓存，网页小组件离开桌面就释放；"
+                        + "系统省电或低内存时也会自动按此处理",
+                config.powerSave, value -> {
+                    config.powerSave = value;
+                    persist();
+                });
         addButton(desktop, "应用图标与长按菜单", v -> startActivity(new Intent(this, IconSettingsActivity.class)));
         addButton(desktop, "系统应用分身（Shizuku）…", v -> startActivity(new Intent(this, CloneAppsActivity.class)));
         if (android.os.Build.VERSION.SDK_INT >= 34) {
