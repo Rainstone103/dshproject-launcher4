@@ -73,6 +73,14 @@ public class SettingsActivity extends BaseActivity {
                 palette.onSurfaceVariant);
         homeHint.setPadding(0, Ui.dp(this, 6), 0, 0);
         homeCard.addView(homeHint);
+        addButton(homeCard, "重新还原系统动画时长（Shizuku）", v -> {
+            if (!ShizukuShell.hasPermission()) {
+                AppUtil.toast(this, "需要 Shizuku 授权才能还原动画时长");
+                return;
+            }
+            AnimatorScaleTuner.restoreIfApplied(this);
+            AppUtil.toast(this, "正在还原系统动画时长缩放…");
+        });
         content.addView(homeCard);
 
         // Appearance
@@ -218,6 +226,14 @@ public class SettingsActivity extends BaseActivity {
                 config.powerSave, value -> {
                     config.powerSave = value;
                     persist();
+                });
+        addSwitch(desktop, "桌面模式动画时长 0.01（默认开）",
+                "Launcher4 为默认桌面时，用 Shizuku 把系统“动画程序时长缩放”改成 0.01；"
+                        + "从本应用切换桌面会先还原，从系统设置撤销会在角色变化时还原；关闭立即还原",
+                config.animatorScale001, value -> {
+                    config.animatorScale001 = value;
+                    persist();
+                    AnimatorScaleTuner.sync(this, value);
                 });
         addButton(desktop, "应用图标与长按菜单", v -> startActivity(new Intent(this, IconSettingsActivity.class)));
         addButton(desktop, "系统应用分身（Shizuku）…", v -> startActivity(new Intent(this, CloneAppsActivity.class)));
@@ -569,5 +585,6 @@ public class SettingsActivity extends BaseActivity {
             return;
         }
         updateStateLabels();
+        AnimatorScaleTuner.sync(this, current.animatorScale001);
     }
 }
