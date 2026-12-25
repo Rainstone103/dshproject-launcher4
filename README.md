@@ -1,8 +1,8 @@
 # Launcher4
 
 - 包名：`com.dsh.launcher4`
-- 版本：0.12.3（versionCode 18，已构建）
-- APK：`dist/Launcher4-v0.12.3.apk`；发布资产见 GitHub Releases（v0.12.0 为最近一次 Release；0.12.1–0.12.3 尚未单独发布）
+- 版本：0.12.4（versionCode 19，已构建）
+- APK：`dist/Launcher4-v0.12.4.apk`；发布资产见 GitHub Releases（v0.12.0 为最近一次 Release；0.12.1–0.12.4 尚未单独发布）
 - 签名：作者本地 keystore（仓库不包含私钥）
 - 数据目录：`/sdcard/Android/data/com.dsh.launcher4/files/`
 - 许可证：MITNC-1.0（MIT + NO CLAUDE，12 月 19 日版本，见 `LICENSE`）
@@ -177,9 +177,10 @@ cd android && ./build.sh
 - 0.12.1：音乐/视频播放器不再作为独立应用出现在应用列表；入口移到 Launcher4“设置 → 内置媒体”，仍可通过文件“打开方式”调用。
 - 0.12.2：修复点击“AI 生成图标包”闪退（补齐 Activity 声明）；AI 图标包生图优先请求 64×64，接口不接受时回退 128×128，再不接受则不传 size，尽量降低生图费用。
 - 0.12.3：应用“更改图标”改为二级页面（AI 生成图标并加入图标包 / 选择本地文件 / 重新裁剪）；AI 图标包生成只列出桌面、Dock 和桌面文件夹里已有的应用；生成时保存风格，之后可对单个应用继续 AI 生成并写入当前本地 AI 图标包；修复大尺寸图标/小组件在靠近边缘时的空位搜索边界；桌面拖拽翻页的右侧触发条从 64dp 收窄到 24dp，避免把图标放到最右列时误触发翻页导致“放不过去”。
+- 0.12.4：桌面拖拽把图标移到别的页后，可以从屏幕最左侧停留 0.5 秒返回上一页（之前只能往右翻页，图标移到下一页后无法拖回原来的页面）；重叠判断忽略不可见视图和 1px 以内的浮点误差，避免空位被“幽灵占用”。
 - 已知限制：插件在普通 Android launcher 上的标准 AppWidget 双模式尚未完成。
 
 ## 许可证与发布
 
 - 许可证：**MITNC-1.0（MIT + NO CLAUDE）**，见 `LICENSE`。它是 source-available 许可证，不是 OSI 认证的开源许可证；Anthropic, PBC 及其关联方不在授权范围内。许可证原文参考 https://github.com/the-shop/mitnc/blob/v1.1/versions/MITNC-1.0/LICENSE 。
-- 发布节奏：每累计 5 个小版本发布一次 GitHub Release。v0.12.0 已发布；0.12.1 及后续小版本先提交到 `AndroidLauncher4`，累计到第 5 个小版本时再发下一个 Release（当前累计 3/5）。
+- 发布节奏：每累计 5 个小版本发布一次 GitHub Release。v0.12.0 已发布；0.12.1 及后续小版本先提交到 `AndroidLauncher4`，累计到第 5 个小版本时再发下一个 Release（当前累计 4/5）。

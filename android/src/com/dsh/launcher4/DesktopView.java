@@ -80,6 +80,7 @@ public class DesktopView extends ViewGroup {
     private Runnable childLongPress;
     private Runnable edgePageRunnable;
     private boolean edgePageTriggered;
+    private int edgePageDirection;
     private float edgeLastRawX;
     private float edgeLastRawY;
     private View pendingChild;
@@ -232,6 +233,19 @@ public class DesktopView extends ViewGroup {
     /** Opens the next page and carries a dragged home item onto it. */
     public void openNextPageForDrag(Config.Item item) {
         int target = openPageBeyondCurrent();
+        if (item != null) {
+            item.page = target;
+            applyPageVisibility();
+            reportPage();
+            requestLayout();
+        }
+    }
+
+    /** Opens the previous existing page and carries a dragged home item onto it. */
+    public void openPreviousPageForDrag(Config.Item item) {
+        if (page <= 0) return;
+        int target = page - 1;
+        setCurrentPage(target);
         if (item != null) {
             item.page = target;
             applyPageVisibility();
@@ -675,9 +689,16 @@ public class DesktopView extends ViewGroup {
 
     private boolean overlaps(View self, float left, float top, float w, float h, int pageIndex) {
         RectF mine = new RectF(left, top, left + w, top + h);
+        // Positions are stored as normalized floats; tolerate sub-pixel drift so
+        // an adjacent icon's rounded edge does not make an otherwise empty cell
+        // look occupied forever.
+        final float tol = 1f;
         for (int i = 0; i < getChildCount(); i++) {
             View other = getChildAt(i);
             if (other == self) continue;
+            // Hidden views (for example while switching pages) must not reserve
+            // an invisible cell on the current page.
+            if (other.getVisibility() != VISIBLE) continue;
             Config.Item oi = byView.get(other);
             if (oi == null || oi.x < 0 || oi.y < 0 || oi.page != pageIndex) continue;
             float ow = itemWidth(other, oi);
@@ -685,7 +706,9 @@ public class DesktopView extends ViewGroup {
             float ol = oi.x * innerW;
             float ot = oi.y * innerH;
             RectF rect = new RectF(ol, ot, ol + ow, ot + oh);
-            if (RectF.intersects(mine, rect)) return true;
+            float overlapX = Math.min(mine.right, rect.right) - Math.max(mine.left, rect.left);
+            float overlapY = Math.min(mine.bottom, rect.bottom) - Math.max(mine.top, rect.top);
+            if (overlapX > tol && overlapY > tol) return true;
         }
         return false;
     }
@@ -973,6 +996,7 @@ public class DesktopView extends ViewGroup {
         setDragGestureExclusion(true);
         cancelEdgePageTimer();
         edgePageTriggered = false;
+        edgePageDirection = 0;
         child.setElevation(d.baseElevation + Ui.dp(getContext(), 10));
         child.setScaleX(1.03f);
         child.setScaleY(1.03f);
@@ -1021,6 +1045,7 @@ public class DesktopView extends ViewGroup {
             handler.removeCallbacks(edgePageRunnable);
             edgePageRunnable = null;
         }
+        edgePageDirection = 0;
     }
 
     private void syncDragBaseToCurrentPage() {
@@ -1043,19 +1068,25 @@ public class DesktopView extends ViewGroup {
         if (drag == null) return;
         edgeLastRawX = rawX;
         edgeLastRawY = rawY;
-        // Keep the page-turn strip narrower than the rightmost icon column so a
-        // slow drop at the edge of the grid does not turn the page instead.
-        float threshold = getResources().getDisplayMetrics().widthPixels
-                - Ui.dp(getContext(), 24);
-        if (rawX >= threshold && !edgePageTriggered) {
-            if (edgePageRunnable == null) {
+        int width = getResources().getDisplayMetrics().widthPixels;
+        int edge = Ui.dp(getContext(), 24);
+        int direction = 0;
+        if (rawX >= width - edge) direction = 1;
+        else if (rawX <= edge) direction = -1;
+        if (direction < 0 && page <= 0) direction = 0;
+        if (!edgePageTriggered && direction != 0) {
+            if (edgePageRunnable == null || edgePageDirection != direction) {
+                cancelEdgePageTimer();
+                edgePageDirection = direction;
+                final int turnDirection = direction;
                 edgePageRunnable = new Runnable() {
                     @Override
                     public void run() {
                         edgePageRunnable = null;
                         if (drag == null) return;
                         edgePageTriggered = true;
-                        openNextPageForDrag(drag.item);
+                        if (turnDirection > 0) openNextPageForDrag(drag.item);
+                        else openPreviousPageForDrag(drag.item);
                         syncDragBaseToCurrentPage();
                         moveDrag(edgeLastRawX, edgeLastRawY);
                     }
