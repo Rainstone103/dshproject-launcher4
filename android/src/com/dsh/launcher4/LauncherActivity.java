@@ -238,6 +238,7 @@ public class LauncherActivity extends BaseActivity implements DesktopView.Host, 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        readSavedHomePage(savedInstanceState);
         if (showLastFrameSnapshot()) {
             // Let the window draw the saved home frame first. The full view
             // hierarchy is then built on the next looper turn.
@@ -246,6 +247,23 @@ public class LauncherActivity extends BaseActivity implements DesktopView.Host, 
         } else {
             initializeHome(savedInstanceState);
         }
+    }
+
+    private void readSavedHomePage(Bundle savedInstanceState) {
+        if (savedInstanceState != null) {
+            savedHomePage = savedInstanceState.getInt("home_page",
+                    getSharedPreferences("launcher4_state", MODE_PRIVATE).getInt("home_page", 0));
+        } else {
+            savedHomePage = getSharedPreferences("launcher4_state", MODE_PRIVATE)
+                    .getInt("home_page", 0);
+        }
+        int max = 0;
+        if (config != null && config.items != null) {
+            for (Config.Item item : config.items) {
+                if (item != null && item.page > max) max = item.page;
+            }
+        }
+        savedHomePage = Math.max(0, Math.min(savedHomePage, max));
     }
 
     private void initializeHome(Bundle savedInstanceState) {
@@ -271,17 +289,8 @@ public class LauncherActivity extends BaseActivity implements DesktopView.Host, 
             pendingWidgetId = savedInstanceState.getInt("pendingWidgetId", -1);
             String p = savedInstanceState.getString("pendingWidgetProvider");
             pendingWidgetProvider = p == null ? null : ComponentName.unflattenFromString(p);
-            savedHomePage = savedInstanceState.getInt("home_page", 0);
-        } else {
-            savedHomePage = getSharedPreferences("launcher4_state", MODE_PRIVATE)
-                    .getInt("home_page", 0);
         }
 
-        int maxHomePage = 0;
-        for (Config.Item item : config.items) {
-            if (item != null && item.page > maxHomePage) maxHomePage = item.page;
-        }
-        savedHomePage = Math.max(0, Math.min(savedHomePage, maxHomePage));
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_SHOW_WALLPAPER);
         if (!showingLastFrame) {
             getWindow().setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
@@ -731,34 +740,81 @@ public class LauncherActivity extends BaseActivity implements DesktopView.Host, 
     }
 
     private void startBackgroundIconPrefetch() {
-        if (iconPrefetchStarted || iconPrefetchCancelled || isFinishing() || isSingleMode()) return;
+        if (iconPrefetchStarted || iconPrefetchCancelled || isFinishing()) return;
         iconPrefetchStarted = true;
         final Context appContext = getApplicationContext();
         final Config cfg = config;
-        final int size = drawerIconSize > 0 ? drawerIconSize : Ui.dp(appContext, 48);
+        final int drawerSize = drawerIconSize > 0 ? drawerIconSize : Ui.dp(appContext, 48);
+        final int homeSize = workspace != null && workspace.getIconSizePx() > 0
+                ? workspace.getIconSizePx() : Ui.dp(appContext, 56);
+        final int currentPage = workspace == null ? 0 : workspace.getCurrentPage();
         final List<AppInfo> list = AppRepository.get().getApps(appContext);
-        final Set<String> priority = AppPresets.desktopKeys(cfg);
+        final Map<String, AppInfo> byKey = new LinkedHashMap<>();
+        for (AppInfo app : list) if (app != null) byKey.put(app.key(), app);
+        int maxPage = currentPage;
+        for (Config.Item item : config.items) {
+            if (item != null && item.page > maxPage) maxPage = item.page;
+        }
+        final int lastPage = maxPage;
+        final List<Integer> pageOrder = new ArrayList<>();
+        for (int d = 1; d <= lastPage + 1; d++) {
+            int prev = currentPage - d;
+            int next = currentPage + d;
+            boolean any = false;
+            if (prev >= 0 && prev <= lastPage) { pageOrder.add(prev); any = true; }
+            if (next >= 0 && next <= lastPage) { pageOrder.add(next); any = true; }
+            if (!any && prev < 0 && next > lastPage) break;
+        }
+        final List<String> pageAppKeys = new ArrayList<>();
+        for (Integer page : pageOrder) {
+            for (Config.Item item : config.items) {
+                if (item == null || item.page != page) continue;
+                if ("app".equals(item.type)) {
+                    if (item.component != null) pageAppKeys.add(item.component);
+                } else if ("folder".equals(item.type) && item.children != null) {
+                    pageAppKeys.addAll(item.children);
+                }
+            }
+        }
         new Thread(() -> {
             android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND);
-            for (int pass = 0; pass < 2; pass++) {
-                for (AppInfo app : list) {
-                    if (iconPrefetchCancelled) return;
-                    boolean onDesktop = priority.contains(app.key());
-                    if ((pass == 0) != onDesktop) continue;
-                    try {
-                        if (app.icon == null && app.component != null) {
-                            app.icon = appContext.getPackageManager().getActivityIcon(app.component);
-                        }
-                    } catch (Throwable ignored) {
+            // 1) Other home pages nearest-first: previous, next, previous-1, next+1...
+            for (String key : pageAppKeys) {
+                if (iconPrefetchCancelled) return;
+                AppInfo app = byKey.get(key);
+                if (app != null) prefetchHomeIcon(appContext, app, homeSize, cfg);
+            }
+            // 2) App drawer icons, then raw icons for the rest.
+            for (AppInfo app : list) {
+                if (iconPrefetchCancelled) return;
+                try {
+                    if (app.icon == null && app.component != null) {
+                        app.icon = appContext.getPackageManager().getActivityIcon(app.component);
                     }
-                    if (iconPrefetchCancelled) return;
-                    try {
-                        IconLoader.getAppIcon(appContext, app, size, cfg);
-                    } catch (Throwable ignored) {
-                    }
+                } catch (Throwable ignored) {
+                }
+                if (iconPrefetchCancelled) return;
+                try {
+                    IconLoader.getAppIcon(appContext, app, drawerSize, cfg);
+                } catch (Throwable ignored) {
                 }
             }
         }, "launcher4-icon-prefetch").start();
+    }
+
+    private void prefetchHomeIcon(Context context, AppInfo app, int size, Config cfg) {
+        if (iconPrefetchCancelled || app == null) return;
+        try {
+            if (app.icon == null && app.component != null) {
+                app.icon = context.getPackageManager().getActivityIcon(app.component);
+            }
+        } catch (Throwable ignored) {
+        }
+        if (iconPrefetchCancelled) return;
+        try {
+            IconLoader.getAppIcon(context, app, size, cfg);
+        } catch (Throwable ignored) {
+        }
     }
 
     private void ensureAppIcon(AppInfo app) {
@@ -1839,6 +1895,16 @@ public class LauncherActivity extends BaseActivity implements DesktopView.Host, 
         try {
             File file = new File(DataStore.root(this), HOME_SNAPSHOT_FILE);
             if (!file.isFile()) return false;
+            File pageFile = new File(DataStore.root(this), HOME_SNAPSHOT_FILE + ".page");
+            String pageText = DataStore.readText(pageFile);
+            if (pageText == null) return false;
+            int snapshotPage;
+            try {
+                snapshotPage = Integer.parseInt(pageText.trim());
+            } catch (Throwable e) {
+                return false;
+            }
+            if (snapshotPage != savedHomePage) return false;
             BitmapFactory.Options opts = new BitmapFactory.Options();
             opts.inScaled = false;
             Bitmap bmp = BitmapFactory.decodeFile(file.getAbsolutePath(), opts);
@@ -1874,6 +1940,7 @@ public class LauncherActivity extends BaseActivity implements DesktopView.Host, 
         } catch (Throwable e) {
             return;
         }
+        final int snapshotPage = workspace == null ? 0 : workspace.getCurrentPage();
         final File file = new File(DataStore.root(this), HOME_SNAPSHOT_FILE);
         final File tmp = new File(file.getAbsolutePath() + ".tmp");
         new Thread(() -> {
@@ -1887,6 +1954,10 @@ public class LauncherActivity extends BaseActivity implements DesktopView.Host, 
                 if (ok) {
                     if (file.exists()) file.delete();
                     ok = tmp.renameTo(file);
+                    if (ok) {
+                        DataStore.writeText(new File(file.getAbsolutePath() + ".page"),
+                                String.valueOf(snapshotPage));
+                    }
                 }
             } catch (Throwable ignored) {
             } finally {
