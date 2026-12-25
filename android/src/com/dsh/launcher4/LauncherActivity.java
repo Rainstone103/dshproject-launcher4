@@ -88,6 +88,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 
 public class LauncherActivity extends BaseActivity implements DesktopView.Host, FrameHost {
     @Override
@@ -174,6 +175,8 @@ public class LauncherActivity extends BaseActivity implements DesktopView.Host, 
     private boolean homeInitialized;
     private boolean resumedBeforeInit;
     private boolean showingLastFrame;
+    private boolean iconPrefetchStarted;
+    private volatile boolean iconPrefetchCancelled;
     private final Handler webMemoryHandler = new Handler(Looper.getMainLooper());
     private Runnable backgroundWebUnload;
     private boolean homePaused;
@@ -274,6 +277,11 @@ public class LauncherActivity extends BaseActivity implements DesktopView.Host, 
                     .getInt("home_page", 0);
         }
 
+        int maxHomePage = 0;
+        for (Config.Item item : config.items) {
+            if (item != null && item.page > maxHomePage) maxHomePage = item.page;
+        }
+        savedHomePage = Math.max(0, Math.min(savedHomePage, maxHomePage));
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_SHOW_WALLPAPER);
         if (!showingLastFrame) {
             getWindow().setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
@@ -291,16 +299,10 @@ public class LauncherActivity extends BaseActivity implements DesktopView.Host, 
         Ui.applyTypeface(root, typeface);
         if (root != null) root.post(this::checkFirstRunMode);
         if (workspace != null) {
-            workspace.post(() -> {
-                if (isFinishing() || workspace == null) {
-                    restoringHomePage = false;
-                    return;
-                }
-                workspace.setCurrentPage(savedHomePage);
-                restoringHomePage = false;
-                getSharedPreferences("launcher4_state", MODE_PRIVATE)
-                        .edit().putInt("home_page", workspace.getCurrentPage()).apply();
-            });
+            workspace.setInitialPage(savedHomePage);
+            restoringHomePage = false;
+            getSharedPreferences("launcher4_state", MODE_PRIVATE)
+                    .edit().putInt("home_page", workspace.getCurrentPage()).apply();
         }
 
         IntentFilter filter = new IntentFilter();
@@ -728,6 +730,37 @@ public class LauncherActivity extends BaseActivity implements DesktopView.Host, 
         }
     }
 
+    private void startBackgroundIconPrefetch() {
+        if (iconPrefetchStarted || iconPrefetchCancelled || isFinishing() || isSingleMode()) return;
+        iconPrefetchStarted = true;
+        final Context appContext = getApplicationContext();
+        final Config cfg = config;
+        final int size = drawerIconSize > 0 ? drawerIconSize : Ui.dp(appContext, 48);
+        final List<AppInfo> list = AppRepository.get().getApps(appContext);
+        final Set<String> priority = AppPresets.desktopKeys(cfg);
+        new Thread(() -> {
+            android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND);
+            for (int pass = 0; pass < 2; pass++) {
+                for (AppInfo app : list) {
+                    if (iconPrefetchCancelled) return;
+                    boolean onDesktop = priority.contains(app.key());
+                    if ((pass == 0) != onDesktop) continue;
+                    try {
+                        if (app.icon == null && app.component != null) {
+                            app.icon = appContext.getPackageManager().getActivityIcon(app.component);
+                        }
+                    } catch (Throwable ignored) {
+                    }
+                    if (iconPrefetchCancelled) return;
+                    try {
+                        IconLoader.getAppIcon(appContext, app, size, cfg);
+                    } catch (Throwable ignored) {
+                    }
+                }
+            }
+        }, "launcher4-icon-prefetch").start();
+    }
+
     private void ensureAppIcon(AppInfo app) {
         if (app == null || app.icon != null || app.component == null) return;
         try {
@@ -753,6 +786,9 @@ public class LauncherActivity extends BaseActivity implements DesktopView.Host, 
     private AppIconView createHomeIcon(AppInfo app, final Config.Item item) {
         AppIconView view = new AppIconView(this, app, config, true, palette);
         int iconSize = Device.iconSizePx(this, Ui.dp(this, 64));
+        // Only the page that will be visible first loads its icons synchronously.
+        // Off-page icons are looked up when that page becomes visible.
+        view.setDeferIconLoad(item.page != savedHomePage);
         view.setIconSize(iconSize);
         view.setOnClickListener(v -> {
             if (editMode) showItemMenu(item, v);
@@ -4624,6 +4660,7 @@ public class LauncherActivity extends BaseActivity implements DesktopView.Host, 
                 updateDefaultBanner();
                 updateBarAppearance();
                 if (!drawerOpen) resumeWebWidgets();
+                startBackgroundIconPrefetch();
             }
         };
         if (root != null) root.postDelayed(resumeDeferred, 64L);
@@ -4661,6 +4698,7 @@ public class LauncherActivity extends BaseActivity implements DesktopView.Host, 
 
     @Override
     protected void onDestroy() {
+        iconPrefetchCancelled = true;
         cancelBackgroundWebUnload();
         dismissFolderDialog();
         try { unregisterReceiver(packageReceiver); } catch (Throwable ignored) {}

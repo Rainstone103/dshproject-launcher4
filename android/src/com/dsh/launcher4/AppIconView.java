@@ -24,6 +24,7 @@ public class AppIconView extends LinearLayout implements CellIconView {
     private final TextView cloneBadge;
     private final TextView labelView;
     private int iconSize;
+    private boolean deferIconLoad;
 
     public AppIconView(Context context, AppInfo app, Config config, boolean onHome, Ui.Palette palette) {
         super(context);
@@ -85,7 +86,7 @@ public class AppIconView extends LinearLayout implements CellIconView {
                 LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
         setContentDescription(app.label);
         updateCloneBadge();
-        setIconSize(initial);
+        applyIconSize(initial, false);
         if (onHome) {
             // Small press bounce used by home/dock icons. Drawer/folder GridView
             // items are not clickable views, so they are affected only when
@@ -123,6 +124,16 @@ public class AppIconView extends LinearLayout implements CellIconView {
 
     public void setIconSize(int sizePx) {
         if (sizePx <= 0) return;
+        applyIconSize(sizePx, !deferIconLoad || isShown());
+    }
+
+    /** Off-page home icons keep their layout size but load their bitmap on demand. */
+    public void setDeferIconLoad(boolean defer) {
+        deferIconLoad = defer;
+        if (!defer && iconSize > 0 && isShown()) loadIconNow();
+    }
+
+    private void applyIconSize(int sizePx, boolean load) {
         iconSize = sizePx;
         LinearLayout.LayoutParams wlp = (LinearLayout.LayoutParams) iconWrap.getLayoutParams();
         if (wlp == null) wlp = new LinearLayout.LayoutParams(sizePx, sizePx);
@@ -134,8 +145,21 @@ public class AppIconView extends LinearLayout implements CellIconView {
         ilp.width = sizePx;
         ilp.height = sizePx;
         iconView.setLayoutParams(ilp);
-        android.graphics.Bitmap bmp = IconLoader.getAppIcon(getContext(), app, sizePx, config);
+        if (load) loadIconNow();
+    }
+
+    private void loadIconNow() {
+        if (iconSize <= 0) return;
+        android.graphics.Bitmap bmp = IconLoader.getAppIcon(getContext(), app, iconSize, config);
         if (bmp != null) iconView.setImageBitmap(bmp);
+    }
+
+    @Override
+    protected void onVisibilityChanged(View changedView, int visibility) {
+        super.onVisibilityChanged(changedView, visibility);
+        if (changedView == this && visibility == VISIBLE && deferIconLoad) {
+            loadIconNow();
+        }
     }
 
     public int getIconSize() {

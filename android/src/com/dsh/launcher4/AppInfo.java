@@ -7,7 +7,7 @@ public class AppInfo {
     public String label;
     public String packageName;
     public ComponentName component;
-    public Drawable icon;
+    public volatile Drawable icon;
     public long firstInstallTime;
     public long lastUpdateTime;
     public boolean timesLoaded;

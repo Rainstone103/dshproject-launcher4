@@ -217,6 +217,26 @@ public class DesktopView extends ViewGroup {
         requestLayout();
         host.persistConfig();
     }
+    /**
+     * Applies the restored page before the first layout pass. This avoids
+     * drawing one frame of page 1 before jumping to the saved page.
+     */
+    public void setInitialPage(int requested) {
+        pageCount = Math.max(1, maxPage() + 1);
+        int target = Math.max(0, Math.min(pageCount - 1, requested));
+        cancelPageAnimator();
+        pageGestureActive = false;
+        pageSettling = false;
+        showAdjacentPages = false;
+        pageOffset = 0f;
+        clearPageTranslations();
+        page = target;
+        extraPages = 0;
+        applyPageVisibility();
+        reportPage();
+        requestLayout();
+    }
+
     public int getPageCount() { return Math.max(1, Math.max(pageCount, extraPages)); }
 
     /** Opens the next page; creates a temporary empty page when there is none. */
