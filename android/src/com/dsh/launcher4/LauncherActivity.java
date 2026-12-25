@@ -20,8 +20,10 @@ import android.content.res.Configuration;
 import android.content.res.ColorStateList;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
+import android.graphics.Canvas;
 import android.graphics.Rect;
 import android.graphics.Color;
+import android.graphics.drawable.BitmapDrawable;
 import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.Drawable;
 import android.net.Uri;
@@ -76,6 +78,7 @@ import android.widget.PopupWindow;
 import android.widget.TextView;
 
 import java.io.File;
+import java.io.FileOutputStream;
 import java.text.Collator;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
@@ -168,6 +171,9 @@ public class LauncherActivity extends BaseActivity implements DesktopView.Host, 
     private int savedHomePage = 0;
     private boolean restoringHomePage = true;
     private Runnable resumeDeferred;
+    private boolean homeInitialized;
+    private boolean resumedBeforeInit;
+    private boolean showingLastFrame;
     private final Handler webMemoryHandler = new Handler(Looper.getMainLooper());
     private Runnable backgroundWebUnload;
     private boolean homePaused;
@@ -229,6 +235,18 @@ public class LauncherActivity extends BaseActivity implements DesktopView.Host, 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        if (showLastFrameSnapshot()) {
+            // Let the window draw the saved home frame first. The full view
+            // hierarchy is then built on the next looper turn.
+            getWindow().getDecorView().postDelayed(
+                    () -> initializeHome(savedInstanceState), 48L);
+        } else {
+            initializeHome(savedInstanceState);
+        }
+    }
+
+    private void initializeHome(Bundle savedInstanceState) {
+        if (isFinishing()) return;
         appliedRevision = config.revision;
         appliedSaveToken = Config.saveToken();
         if (normalizeSingleAppFolders()) {
@@ -257,7 +275,9 @@ public class LauncherActivity extends BaseActivity implements DesktopView.Host, 
         }
 
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_SHOW_WALLPAPER);
-        getWindow().setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
+        if (!showingLastFrame) {
+            getWindow().setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
+        }
         if (hasWidgetItems()) initWidgetHost();
         buildUi();
         loadDesktopItems();
@@ -299,6 +319,17 @@ public class LauncherActivity extends BaseActivity implements DesktopView.Host, 
                 registerReceiver(packageReceiver, filter);
             }
         } catch (Throwable ignored) {
+        }
+        homeInitialized = true;
+        if (showingLastFrame) {
+            getWindow().setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
+            showingLastFrame = false;
+        }
+        if (resumedBeforeInit && !homePaused) {
+            resumedBeforeInit = false;
+            doResumeWork();
+        } else {
+            resumedBeforeInit = false;
         }
     }
 
@@ -1763,6 +1794,70 @@ public class LauncherActivity extends BaseActivity implements DesktopView.Host, 
         customWallpaper.setVisibility(View.GONE);
         customWallpaper.setImageDrawable(null);
         updateBarAppearance();
+    }
+
+    private static final String HOME_SNAPSHOT_FILE = "home-last-frame.png";
+
+    /** Shows the last home frame as the window background while the real view builds. */
+    private boolean showLastFrameSnapshot() {
+        try {
+            File file = new File(DataStore.root(this), HOME_SNAPSHOT_FILE);
+            if (!file.isFile()) return false;
+            BitmapFactory.Options opts = new BitmapFactory.Options();
+            opts.inScaled = false;
+            Bitmap bmp = BitmapFactory.decodeFile(file.getAbsolutePath(), opts);
+            if (bmp == null) return false;
+            int sw = getResources().getDisplayMetrics().widthPixels;
+            int sh = getResources().getDisplayMetrics().heightPixels;
+            if (bmp.getWidth() != sw || bmp.getHeight() != sh) {
+                bmp.recycle();
+                return false;
+            }
+            getWindow().addFlags(WindowManager.LayoutParams.FLAG_SHOW_WALLPAPER);
+            BitmapDrawable drawable = new BitmapDrawable(getResources(), bmp);
+            drawable.setGravity(Gravity.FILL);
+            getWindow().setBackgroundDrawable(drawable);
+            showingLastFrame = true;
+            return true;
+        } catch (Throwable e) {
+            return false;
+        }
+    }
+
+    /** Saves the current home content as a transparent PNG; compression runs off-main. */
+    private void captureHomeSnapshot() {
+        if (!homeInitialized || root == null || drawerOpen || editMode) return;
+        final int w = root.getWidth();
+        final int h = root.getHeight();
+        if (w <= 0 || h <= 0) return;
+        final Bitmap bmp;
+        try {
+            bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
+            Canvas canvas = new Canvas(bmp);
+            root.draw(canvas);
+        } catch (Throwable e) {
+            return;
+        }
+        final File file = new File(DataStore.root(this), HOME_SNAPSHOT_FILE);
+        final File tmp = new File(file.getAbsolutePath() + ".tmp");
+        new Thread(() -> {
+            boolean ok = false;
+            try {
+                DataStore.ensure(file.getParentFile());
+                try (FileOutputStream out = new FileOutputStream(tmp)) {
+                    ok = bmp.compress(Bitmap.CompressFormat.PNG, 90, out);
+                    out.flush();
+                }
+                if (ok) {
+                    if (file.exists()) file.delete();
+                    ok = tmp.renameTo(file);
+                }
+            } catch (Throwable ignored) {
+            } finally {
+                bmp.recycle();
+                if (!ok) tmp.delete();
+            }
+        }, "launcher4-home-snapshot").start();
     }
 
     private Bitmap decodeWallpaper(File file) {
@@ -4488,6 +4583,14 @@ public class LauncherActivity extends BaseActivity implements DesktopView.Host, 
         super.onResume();
         homePaused = false;
         cancelBackgroundWebUnload();
+        if (!homeInitialized) {
+            resumedBeforeInit = true;
+            return;
+        }
+        doResumeWork();
+    }
+
+    private void doResumeWork() {
         // SettingsActivity saves through its own Config object. A process-wide
         // save token avoids reading config.json on every return from another
         // app, while still catching settings changes immediately.
@@ -4530,6 +4633,7 @@ public class LauncherActivity extends BaseActivity implements DesktopView.Host, 
     @Override
     protected void onPause() {
         homePaused = true;
+        if (homeInitialized) captureHomeSnapshot();
         if (root != null && resumeDeferred != null) {
             root.removeCallbacks(resumeDeferred);
             resumeDeferred = null;

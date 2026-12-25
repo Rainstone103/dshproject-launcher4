@@ -2,6 +2,8 @@ package com.dsh.launcher4;
 
 import android.content.Intent;
 import android.graphics.Bitmap;
+import android.graphics.Canvas;
+import android.graphics.drawable.Drawable;
 import android.os.Bundle;
 import android.text.TextUtils;
 import android.view.Gravity;
@@ -83,7 +85,8 @@ public class AppIconEditActivity extends BaseActivity {
         header.addView(row);
         content.addView(header);
 
-        TextView intro = text("选择这个应用的图标来源。AI 生成会写入本机 AI 图标包；之后仍可在这里重新生成、换本地图片或重新裁剪。",
+        TextView intro = text("选择这个应用的图标来源。AI 生成会写入本机 AI 图标包；之后仍可在这里重新生成、换本地图片或重新裁剪。"
+                + "“重新裁剪”在没有自定义图标时会自动用应用原始图标作为裁剪底图。",
                 12, palette.onSurfaceVariant);
         intro.setPadding(0, Ui.dp(this, 2), 0, Ui.dp(this, 8));
         content.addView(intro);
@@ -130,9 +133,7 @@ public class AppIconEditActivity extends BaseActivity {
     }
 
     private void updateCropButton() {
-        if (cropButton != null) {
-            cropButton.setAlpha(config.icons.containsKey(component) ? 1f : 0.45f);
-        }
+        if (cropButton != null) cropButton.setAlpha(1f);
     }
 
     private void pickLocalImage() {
@@ -168,10 +169,53 @@ public class AppIconEditActivity extends BaseActivity {
     private void recrop() {
         if (generating) return;
         if (!config.icons.containsKey(component)) {
-            AppUtil.toast(this, "还没有自定义图标；请先选择本地文件");
-            return;
+            if (!createOriginalIconSource()) return;
         }
         openCropAndFinish();
+    }
+
+    /** Saves the app's original (not custom / not pack) icon as a crop source. */
+    private boolean createOriginalIconSource() {
+        try {
+            android.content.ComponentName cn = android.content.ComponentName.unflattenFromString(component);
+            if (cn == null) {
+                AppUtil.toast(this, "无法读取应用图标");
+                return false;
+            }
+            Drawable raw;
+            try {
+                raw = getPackageManager().getActivityIcon(cn);
+            } catch (Throwable e) {
+                raw = null;
+            }
+            int size = Ui.dp(this, 256);
+            Bitmap bmp = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888);
+            Canvas canvas = new Canvas(bmp);
+            if (raw != null) {
+                raw.setBounds(0, 0, size, size);
+                raw.draw(canvas);
+            } else {
+                Bitmap fallback = IconLoader.getAppIcon(this, app, size, config);
+                if (fallback != null) canvas.drawBitmap(fallback, 0, 0, null);
+            }
+            File dir = DataStore.iconsDir(this);
+            File file = new File(dir, "icon-" + Math.abs(component.hashCode())
+                    + "-orig-" + System.currentTimeMillis() + ".png");
+            try (FileOutputStream out = new FileOutputStream(file)) {
+                if (!bmp.compress(Bitmap.CompressFormat.PNG, 100, out)) {
+                    throw new java.io.IOException("PNG 写入失败");
+                }
+            }
+            bmp.recycle();
+            config.icons.put(component, "icons/" + file.getName());
+            config.iconCrops.remove(component);
+            IconLoader.clearCache();
+            config.save(this);
+            return true;
+        } catch (Throwable e) {
+            AppUtil.toast(this, "读取原始图标失败：" + e.getMessage());
+            return false;
+        }
     }
 
     private void openCropAndFinish() {
