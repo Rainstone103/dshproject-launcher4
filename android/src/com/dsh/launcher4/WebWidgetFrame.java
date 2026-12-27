@@ -2,6 +2,7 @@ package com.dsh.launcher4;
 
 import android.app.Activity;
 import android.content.Context;
+import android.content.Intent;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Typeface;
@@ -10,6 +11,7 @@ import android.os.Looper;
 import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.View;
+import android.view.ViewConfiguration;
 import android.view.ViewGroup;
 import android.webkit.WebView;
 import android.widget.ImageView;
@@ -35,6 +37,8 @@ public class WebWidgetFrame extends BaseItemFrame {
     private boolean initialized;
     private Runnable suspendTask;
     private Runnable loadTask;
+    private float tapDownX;
+    private float tapDownY;
 
     public WebWidgetFrame(Context context, WebView webView, PluginInfo plugin,
                           PluginInfo.WidgetDef widget, Config config, Config.Item item,
@@ -74,8 +78,45 @@ public class WebWidgetFrame extends BaseItemFrame {
 
     private void bindWebView(WebView web) {
         web.setLongClickable(true);
-        web.setOnTouchListener((v, event) ->
-                editMode || !interactive || event.getActionMasked() == MotionEvent.ACTION_CANCEL);
+        final int slop = ViewConfiguration.get(getContext()).getScaledTouchSlop();
+        web.setOnTouchListener((v, event) -> {
+            if (editMode) return true;
+            if (interactive) {
+                return event.getActionMasked() == MotionEvent.ACTION_CANCEL;
+            }
+            switch (event.getActionMasked()) {
+                case MotionEvent.ACTION_DOWN:
+                    tapDownX = event.getRawX();
+                    tapDownY = event.getRawY();
+                    return true;
+                case MotionEvent.ACTION_UP: {
+                    float dx = event.getRawX() - tapDownX;
+                    float dy = event.getRawY() - tapDownY;
+                    if (dx * dx + dy * dy <= slop * slop) openPluginApp();
+                    return true;
+                }
+                case MotionEvent.ACTION_CANCEL:
+                    return true;
+                default:
+                    return true;
+            }
+        });
+    }
+
+    /** Non-interactive click behaves like a normal widget: open the owning plugin app. */
+    private void openPluginApp() {
+        if (activity == null || plugin == null) return;
+        try {
+            Intent intent = new Intent(activity, PluginPanelActivity.class);
+            intent.putExtra(PluginPanelActivity.EXTRA_PLUGIN_ID, plugin.id);
+            if (!plugin.panel && widget != null) {
+                intent.putExtra(PluginPanelActivity.EXTRA_ENTRY, widget.entry);
+                intent.putExtra(PluginPanelActivity.EXTRA_TITLE, widget.name);
+            }
+            activity.startActivity(intent);
+        } catch (Throwable e) {
+            AppUtil.toast(activity, "无法打开该小组件应用");
+        }
     }
 
     private void scheduleLoad() {
@@ -266,6 +307,11 @@ public class WebWidgetFrame extends BaseItemFrame {
     @Override
     protected boolean allowLongPressDrag() {
         return !interactive;
+    }
+
+    @Override
+    protected void onLongPressWithoutMove() {
+        if (host != null) host.onMenuForItem(item, this);
     }
 
     public boolean isInteractive() {

@@ -209,9 +209,9 @@ public abstract class BaseItemFrame extends FrameLayout implements EditModeAware
                             longPressMoved = true;
                         }
                         if (desktop != null) desktop.externalDragEnd(ev, false);
-                        boolean resize = !longPressMoved;
+                        boolean noMove = !longPressMoved;
                         cleanupLongPressDrag();
-                        if (resize) showForcedSizeDialog();
+                        if (noMove) onLongPressWithoutMove();
                         return true;
                     }
                     case MotionEvent.ACTION_CANCEL:
@@ -263,7 +263,12 @@ public abstract class BaseItemFrame extends FrameLayout implements EditModeAware
         }
     }
 
-    private void showForcedSizeDialog() {
+    /** Override for widgets that should open their item menu on long-press release. */
+    protected void onLongPressWithoutMove() {
+        showForcedSizeDialog();
+    }
+
+    protected void showForcedSizeDialog() {
         final Context context = getContext();
         LinearLayout box = new LinearLayout(context);
         box.setOrientation(LinearLayout.VERTICAL);

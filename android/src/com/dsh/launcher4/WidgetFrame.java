@@ -21,6 +21,11 @@ public class WidgetFrame extends BaseItemFrame {
         return true;
     }
 
+    @Override
+    protected void onLongPressWithoutMove() {
+        if (host != null) host.onMenuForItem(item, this);
+    }
+
     public AppWidgetHostView getWidgetView() {
         return widgetView;
     }

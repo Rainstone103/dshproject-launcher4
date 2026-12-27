@@ -1,8 +1,8 @@
 # Launcher4
 
 - 包名：`com.dsh.launcher4`
-- 版本：0.12.18（versionCode 33，已构建）
-- APK：`dist/Launcher4-v0.12.18.apk`；发布资产见 GitHub Releases（v0.12.0、v0.12.5、v0.12.10；0.12.11–0.12.18 尚未单独发布）
+- 版本：0.12.19（versionCode 34，已构建）
+- APK：`dist/Launcher4-v0.12.19.apk`；发布资产见 GitHub Releases（v0.12.0、v0.12.5、v0.12.10；0.12.11–0.12.19 尚未单独发布）
 - 签名：作者本地 keystore（仓库不包含私钥）
 - 数据目录：`/sdcard/Android/data/com.dsh.launcher4/files/`
 - 许可证：MITNC-1.1（MIT + No Capture，见 `LICENSE`）
@@ -26,7 +26,7 @@
 - Dock 与桌面互通：Dock 应用长按可拖到桌面/文件夹；桌面应用与抽屉应用都可拖入 Dock；在 Dock 上左右滑可翻页，上滑可打开应用抽屉
 - 应用长按菜单改为靠近图标的锚定气泡（应用详情 / 分享 / 编辑 / 移除 / 卸载），下方可滚动列表，带常显滚动条
 - 自定义图标可选择图片后进入裁剪位置编辑；长按应用菜单可再次编辑裁剪位置，或恢复默认图标
-- 自制 HTML/JS 小组件增加交互模式：初始只显示「点击进入交互」，进入后 WebView 直接处理点击/长按/拖动/滑动/多指；右上角「退出交互」或返回键退出
+- 自制 HTML/JS 小组件交互模式：未进入交互时，单击按普通小组件打开所属插件面板（无面板时全屏打开该小组件）；长按拖拽，长按后原地松手打开菜单（调整大小 / 移除小组件等）；点右上角「点击进入交互」后 WebView 才直接处理点击/长按/拖动/滑动/多指，右上角「退出交互」或返回键退出
 - 抽屉底部下拉（列表在顶部时）可关闭应用抽屉
 - 从应用抽屉拖出的应用、桌面应用、Dock 应用合并进文件夹时都会清理原有快捷方式并写入文件夹 children；合并两个应用会生成小文件夹
 - 应用抽屉右上角新增排序按钮，可直接选择“名称 A→Z / 名称 Z→A / 安装日期 新→旧 / 安装日期 旧→新”；也可以到设置里修改
@@ -191,10 +191,11 @@ cd android && ./build.sh
 - 0.12.16：设置新增“系统组件（Shizuku）”：可快速卸载或禁用 SystemHelper（`com.mobiletools.systemhelper` / `com.mobileinfo.systemhelper`）和快应用组件（OPPO/一加 `com.nearme.instant.platform`、`com.oppo.instant.local.service`、`com.nearme.instant.card`；小米 `com.miui.hybrid`；vivo `com.vivo.hybrid`；荣耀/华为等也列入候选）。按“卸载当前用户 → 禁用 → 挂起”逐级尝试，并显示每个包的结果。该方法只影响当前用户，不修改系统分区。
 - 0.12.17：把 CTS15 自动版作为资源内置到 Launcher4（`assets/crossprofile-auto-v15.apk`，包名 `com.android.cts.crossprofilepermissioncontrol`，AOSP 测试签名，versionCode 35）。Launcher4 首次显示桌面后通过 Shizuku 安装/覆盖并启动它一次；设置页新增“安装器（CrossProfileTest）”可手动重跑。它会自动执行原 Cross Profile Test 的 Open Settings 动作，可能改变 OEM 安装器行为；不会在未安装时自动替换。
 - 0.12.18：移除 0.12.14 动画时长缩放实验残留的升级自动还原逻辑；Launcher4 不再自动读写系统动画时长缩放，也不会自动切换动画时长。
+- 0.12.19：交互小组件未进入交互时，单击直接打开所属插件面板（无面板时全屏打开小组件），与普通小组件行为一致；长按后原地松手打开菜单，可调整小组件大小或移除；原生系统小组件同样支持长按原地松手打开菜单。
 - 已知限制：插件在普通 Android launcher 上的标准 AppWidget 双模式尚未完成。
 
 ## 许可证与发布
 
 - 许可证：**MITNC-1.1（MIT + No Capture）**，见 `LICENSE`。它是 source-available 许可证，不是 OSI 认证的开源许可证；第 2 条“Excluded Party”限制针对符合该条所列行为的 AI 开发者及相关主体，具体以 `LICENSE` 全文为准。许可证原文参考 https://github.com/the-shop/mitnc/blob/v1.1/LICENSE 。
-- 发布节奏：每累计 5 个小版本发布一次 GitHub Release。v0.12.0、v0.12.5、v0.12.10 已发布；0.12.11–0.12.18 累计 8 个小版本，尚未发布下一个 Release。
+- 发布节奏：每累计 5 个小版本发布一次 GitHub Release。v0.12.0、v0.12.5、v0.12.10 已发布；0.12.11–0.12.19 累计 9 个小版本，尚未发布下一个 Release。
 - `dist/CrossProfileAuto-v15.apk`：基于官方 CTS 14 的 CrossProfileTest 自动版，包名和 AOSP 测试签名保持不变（versionCode 35 > 34）；启动后自动执行原“Open Settings”按钮的 `CrossProfileApps.createRequestInteractAcrossProfilesIntent()`，不再需要手点。它也已作为 `android/assets/crossprofile-auto-v15.apk` 内置到 Launcher4，由 Launcher4 首次显示桌面时自动安装/运行一次。会覆盖官方 CrossProfile Test App；属于测试 key 的 OEM 绕过技巧，效果依系统版本而定（ColorOS 部分版本有效，HyperOS 3 有用户反馈无效），并有改变 OEM 功能的风险，请自行备份。

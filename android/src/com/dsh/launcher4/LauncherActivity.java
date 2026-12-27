@@ -2277,6 +2277,11 @@ public class LauncherActivity extends BaseActivity implements DesktopView.Host, 
             return;
         }
         if ("widget".equals(item.type)) {
+            labels.add("调整大小…");
+            actions.add(() -> {
+                View v = workspace == null ? null : workspace.getViewFor(item);
+                if (v instanceof BaseItemFrame) ((BaseItemFrame) v).showForcedSizeDialog();
+            });
             labels.add("移除小组件");
             actions.add(() -> removeItem(item));
             labels.add("进入桌面编辑");
@@ -2307,6 +2312,11 @@ public class LauncherActivity extends BaseActivity implements DesktopView.Host, 
                     startActivity(intent);
                 });
             }
+            labels.add("调整大小…");
+            actions.add(() -> {
+                View v = workspace == null ? null : workspace.getViewFor(item);
+                if (v instanceof BaseItemFrame) ((BaseItemFrame) v).showForcedSizeDialog();
+            });
             labels.add("移除小组件");
             actions.add(() -> removeItem(item));
             showLauncherMenu(plugin == null ? "自制小组件" : plugin.name, null, labels, actions);
