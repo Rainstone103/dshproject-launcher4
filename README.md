@@ -5,7 +5,7 @@
 - APK：`dist/Launcher4-v0.12.17.apk`；发布资产见 GitHub Releases（v0.12.0、v0.12.5、v0.12.10；0.12.11–0.12.17 尚未单独发布）
 - 签名：作者本地 keystore（仓库不包含私钥）
 - 数据目录：`/sdcard/Android/data/com.dsh.launcher4/files/`
-- 许可证：MITNC-1.0（MIT + NO CLAUDE，12 月 19 日版本，见 `LICENSE`）
+- 许可证：MITNC-1.1（MIT + No Capture，见 `LICENSE`）
 - GitHub：https://github.com/Rainstone103/dshproject-launcher4 （分支 `Android-apk`）
 
 ## 安装
@@ -194,6 +194,6 @@ cd android && ./build.sh
 
 ## 许可证与发布
 
-- 许可证：**MITNC-1.0（MIT + NO CLAUDE）**，见 `LICENSE`。它是 source-available 许可证，不是 OSI 认证的开源许可证；Anthropic, PBC 及其关联方不在授权范围内。许可证原文参考 https://github.com/the-shop/mitnc/blob/v1.1/versions/MITNC-1.0/LICENSE 。
+- 许可证：**MITNC-1.1（MIT + No Capture）**，见 `LICENSE`。它是 source-available 许可证，不是 OSI 认证的开源许可证；第 2 条“Excluded Party”限制针对符合该条所列行为的 AI 开发者及相关主体，具体以 `LICENSE` 全文为准。许可证原文参考 https://github.com/the-shop/mitnc/blob/v1.1/LICENSE 。
 - 发布节奏：每累计 5 个小版本发布一次 GitHub Release。v0.12.0、v0.12.5、v0.12.10 已发布；0.12.11–0.12.17 累计 7 个小版本，尚未发布下一个 Release。
 - `dist/CrossProfileAuto-v15.apk`：基于官方 CTS 14 的 CrossProfileTest 自动版，包名和 AOSP 测试签名保持不变（versionCode 35 > 34）；启动后自动执行原“Open Settings”按钮的 `CrossProfileApps.createRequestInteractAcrossProfilesIntent()`，不再需要手点。它也已作为 `android/assets/crossprofile-auto-v15.apk` 内置到 Launcher4，由 Launcher4 首次显示桌面时自动安装/运行一次。会覆盖官方 CrossProfile Test App；属于测试 key 的 OEM 绕过技巧，效果依系统版本而定（ColorOS 部分版本有效，HyperOS 3 有用户反馈无效），并有改变 OEM 功能的风险，请自行备份。
