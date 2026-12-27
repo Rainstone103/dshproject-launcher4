@@ -6,7 +6,7 @@
 - 签名：作者本地 keystore（仓库不包含私钥）
 - 数据目录：`/sdcard/Android/data/com.dsh.launcher4/files/`
 - 许可证：MITNC-1.0（MIT + NO CLAUDE，12 月 19 日版本，见 `LICENSE`）
-- GitHub：https://github.com/Rainstone103/dshproject-launcher4 （分支 `AndroidLauncher4`）
+- GitHub：https://github.com/Rainstone103/dshproject-launcher4 （分支 `Android-apk`）
 
 ## 安装
 

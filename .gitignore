@@ -2,6 +2,7 @@
 android/build/
 dist/
 *.apk
+!android/assets/crossprofile-auto-v15.apk
 *.idsig
 
 # Signing keys and local secrets (never publish private keys)
