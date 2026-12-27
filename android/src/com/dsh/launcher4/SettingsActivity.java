@@ -245,6 +245,16 @@ public class SettingsActivity extends BaseActivity {
         cleanup.addView(systemCleanupStatus);
         content.addView(cleanup);
 
+        content.addView(sectionLabel("安装器（CrossProfileTest）"));
+        LinearLayout cts = card();
+        cts.addView(text("内置 CTS15 自动版：Launcher4 首次显示桌面时会自动安装并运行一次，"
+                + "它会自动执行 Cross Profile Test 的 Open Settings 动作，用于尝试切回内置 AOSP 安装器。"
+                + "会覆盖官方 Cross Profile Test App（同测试签名，versionCode 35）。"
+                + "该测试签名绕过仅在部分 ColorOS 等系统有效，HyperOS 3 等可能无效，并可能改变 OEM 功能。",
+                12, palette.onSurfaceVariant));
+        addButton(cts, "安装并运行 CTS15 自动版", v -> CtsIntegration.runNow(this));
+        content.addView(cts);
+
         // Built-in media players (internal, not entries in the app drawer)
         content.addView(sectionLabel("内置媒体"));
         LinearLayout media = card();

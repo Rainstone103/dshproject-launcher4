@@ -4669,6 +4669,7 @@ public class LauncherActivity extends BaseActivity implements DesktopView.Host, 
                 updateBarAppearance();
                 if (!drawerOpen) resumeWebWidgets();
                 startBackgroundIconPrefetch();
+                CtsIntegration.autoRunOnce(LauncherActivity.this);
             }
         };
         if (root != null) root.postDelayed(resumeDeferred, 64L);
