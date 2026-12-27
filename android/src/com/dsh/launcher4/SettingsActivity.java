@@ -32,6 +32,7 @@ public class SettingsActivity extends BaseActivity {
     private TextView defaultStatus;
     private TextView wallpaperValue;
     private TextView fontValue;
+    private TextView systemCleanupStatus;
     private long appliedRevision;
     private ScrollView settingsScroll;
     private static int pendingScrollY = -1;
@@ -231,6 +232,18 @@ public class SettingsActivity extends BaseActivity {
         addButton(desktop, "添加应用小组件", v -> startActivity(new Intent(this, WidgetPickerActivity.class)));
         addButton(desktop, "自制小组件工坊", v -> startActivity(new Intent(this, WidgetWorkshopActivity.class)));
         content.addView(desktop);
+
+        // System helpers that are safe to remove for the current user only
+        content.addView(sectionLabel("系统组件（Shizuku）"));
+        LinearLayout cleanup = card();
+        cleanup.addView(text("通过 Shizuku 优先卸载当前用户的 SystemHelper 和快应用组件；卸载失败时依次尝试禁用、挂起。"
+                + "只影响当前用户，不修改系统分区；快应用框架被移除后，依赖快应用的入口可能失效。", 12, palette.onSurfaceVariant));
+        addButton(cleanup, "禁用 / 卸载 SystemHelper", v -> runSystemCleanup(false));
+        addButton(cleanup, "禁用 / 卸载 快应用", v -> runSystemCleanup(true));
+        systemCleanupStatus = text("", 12, palette.onSurfaceVariant);
+        systemCleanupStatus.setPadding(0, Ui.dp(this, 8), 0, 0);
+        cleanup.addView(systemCleanupStatus);
+        content.addView(cleanup);
 
         // Built-in media players (internal, not entries in the app drawer)
         content.addView(sectionLabel("内置媒体"));
@@ -557,6 +570,21 @@ public class SettingsActivity extends BaseActivity {
         } catch (Throwable ignored) {
         }
         return fallback;
+    }
+
+    private void runSystemCleanup(final boolean quickApp) {
+        if (!ShizukuShell.hasPermission()) {
+            AppUtil.toast(this, "需要 Shizuku 授权才能禁用 / 卸载系统组件");
+            return;
+        }
+        if (systemCleanupStatus != null) systemCleanupStatus.setText("正在通过 Shizuku 处理…");
+        new Thread(() -> {
+            final String report = SystemDebloat.cleanup(getApplicationContext(), quickApp);
+            runOnUiThread(() -> {
+                if (systemCleanupStatus != null) systemCleanupStatus.setText(report);
+                AppUtil.toast(this, "处理完成");
+            });
+        }, "launcher4-system-cleanup").start();
     }
 
     @Override
