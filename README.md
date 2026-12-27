@@ -1,8 +1,8 @@
 # Launcher4
 
 - 包名：`com.dsh.launcher4`
-- 版本：0.12.17（versionCode 32，已构建）
-- APK：`dist/Launcher4-v0.12.17.apk`；发布资产见 GitHub Releases（v0.12.0、v0.12.5、v0.12.10；0.12.11–0.12.17 尚未单独发布）
+- 版本：0.12.18（versionCode 33，已构建）
+- APK：`dist/Launcher4-v0.12.18.apk`；发布资产见 GitHub Releases（v0.12.0、v0.12.5、v0.12.10；0.12.11–0.12.18 尚未单独发布）
 - 签名：作者本地 keystore（仓库不包含私钥）
 - 数据目录：`/sdcard/Android/data/com.dsh.launcher4/files/`
 - 许可证：MITNC-1.1（MIT + No Capture，见 `LICENSE`）
@@ -190,10 +190,11 @@ cd android && ./build.sh
 - 0.12.15：移除最后 1 帧缓存/预显示和 0.01 动画时长实验；ColorOS 第三方桌面返回时的壁纸空白/动画缺失是系统层面的通病，缓存和动画缩放都不能修复。启动时清理旧的 `home-last-frame.png` 缓存文件。保留省电模式、WebView 卸载、页面恢复和图标预加载。
 - 0.12.16：设置新增“系统组件（Shizuku）”：可快速卸载或禁用 SystemHelper（`com.mobiletools.systemhelper` / `com.mobileinfo.systemhelper`）和快应用组件（OPPO/一加 `com.nearme.instant.platform`、`com.oppo.instant.local.service`、`com.nearme.instant.card`；小米 `com.miui.hybrid`；vivo `com.vivo.hybrid`；荣耀/华为等也列入候选）。按“卸载当前用户 → 禁用 → 挂起”逐级尝试，并显示每个包的结果。该方法只影响当前用户，不修改系统分区。
 - 0.12.17：把 CTS15 自动版作为资源内置到 Launcher4（`assets/crossprofile-auto-v15.apk`，包名 `com.android.cts.crossprofilepermissioncontrol`，AOSP 测试签名，versionCode 35）。Launcher4 首次显示桌面后通过 Shizuku 安装/覆盖并启动它一次；设置页新增“安装器（CrossProfileTest）”可手动重跑。它会自动执行原 Cross Profile Test 的 Open Settings 动作，可能改变 OEM 安装器行为；不会在未安装时自动替换。
+- 0.12.18：移除 0.12.14 动画时长缩放实验残留的升级自动还原逻辑；Launcher4 不再自动读写系统动画时长缩放，也不会自动切换动画时长。
 - 已知限制：插件在普通 Android launcher 上的标准 AppWidget 双模式尚未完成。
 
 ## 许可证与发布
 
 - 许可证：**MITNC-1.1（MIT + No Capture）**，见 `LICENSE`。它是 source-available 许可证，不是 OSI 认证的开源许可证；第 2 条“Excluded Party”限制针对符合该条所列行为的 AI 开发者及相关主体，具体以 `LICENSE` 全文为准。许可证原文参考 https://github.com/the-shop/mitnc/blob/v1.1/LICENSE 。
-- 发布节奏：每累计 5 个小版本发布一次 GitHub Release。v0.12.0、v0.12.5、v0.12.10 已发布；0.12.11–0.12.17 累计 7 个小版本，尚未发布下一个 Release。
+- 发布节奏：每累计 5 个小版本发布一次 GitHub Release。v0.12.0、v0.12.5、v0.12.10 已发布；0.12.11–0.12.18 累计 8 个小版本，尚未发布下一个 Release。
 - `dist/CrossProfileAuto-v15.apk`：基于官方 CTS 14 的 CrossProfileTest 自动版，包名和 AOSP 测试签名保持不变（versionCode 35 > 34）；启动后自动执行原“Open Settings”按钮的 `CrossProfileApps.createRequestInteractAcrossProfilesIntent()`，不再需要手点。它也已作为 `android/assets/crossprofile-auto-v15.apk` 内置到 Launcher4，由 Launcher4 首次显示桌面时自动安装/运行一次。会覆盖官方 CrossProfile Test App；属于测试 key 的 OEM 绕过技巧，效果依系统版本而定（ColorOS 部分版本有效，HyperOS 3 有用户反馈无效），并有改变 OEM 功能的风险，请自行备份。
